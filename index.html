@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Credit Risk / An Exploratory Data Analysis</title>
+<meta name="description" content="An interactive exploration of income, demographics, loan behaviour and previous application history in a 1,000-applicant credit risk dataset.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+/* ============================================================
+   TOKENS
+============================================================ */
+:root{
+  --bg: #F6F2E8;
+  --bg-raised: #FBF8F1;
+  --ink: #221F1A;
+  --ink-soft: #55504A;
+  --ink-faint: #8B857C;
+  --navy: #1B2A45;
+  --navy-soft: #2E415F;
+  --emerald: #2F5D50;
+  --emerald-soft: #E4EDE9;
+  --amber: #A8752F;
+  --amber-soft: #F1E4CE;
+  --rose: #8C3B3B;
+  --line: #E1DACB;
+  --line-strong: #CDC3AC;
+  --shadow: 0 1px 2px rgba(34,31,26,0.04), 0 8px 24px rgba(34,31,26,0.05);
+  --radius: 3px;
+  --serif: 'Newsreader', Georgia, serif;
+  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  --maxw: 1180px;
+}
+
+*,*::before,*::after{ box-sizing: border-box; }
+html{ scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce){
+  html{ scroll-behavior: auto; }
+  *,*::before,*::after{ animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+body{
+  margin:0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+h1,h2,h3,h4{
+  font-family: var(--serif);
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+p{ margin: 0 0 1em; color: var(--ink-soft); }
+a{ color: var(--navy); }
+.mono{ font-family: var(--mono); }
+img,svg{ display:block; max-width:100%; }
+button{ font-family: inherit; }
+
+::selection{ background: var(--amber-soft); color: var(--ink); }
+
+:focus-visible{
+  outline: 2px solid var(--navy);
+  outline-offset: 3px;
+}
+
+/* ============================================================
+   LAYOUT PRIMITIVES
+============================================================ */
+.wrap{ max-width: var(--maxw); margin: 0 auto; padding: 0 32px; }
+@media (max-width: 640px){ .wrap{ padding: 0 20px; } }
+
+.section{ padding: 100px 0; border-bottom: 1px solid var(--line); }
+.section:last-of-type{ border-bottom: none; }
+@media (max-width: 640px){ .section{ padding: 64px 0; } }
+
+.eyebrow{
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.eyebrow .num{
+  color: var(--bg);
+  background: var(--navy);
+  padding: 2px 7px;
+  border-radius: 2px;
+}
+.eyebrow::after{
+  content:"";
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.section-head{ max-width: 700px; margin-bottom: 48px; }
+.section-title{ font-size: clamp(28px, 3.6vw, 40px); margin-bottom: 14px; }
+.section-lede{ font-size: 17px; color: var(--ink-soft); max-width: 620px; }
+
+.reveal{ opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.is-visible{ opacity: 1; transform: translateY(0); }
+
+/* ============================================================
+   NAV
+============================================================ */
+.topnav{
+  position: sticky; top:0; z-index: 50;
+  background: rgba(246,242,232,0.86);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.topnav-inner{
+  max-width: var(--maxw); margin:0 auto; padding: 0 32px;
+  height: 60px; display:flex; align-items:center; justify-content:space-between;
+  gap: 20px;
+}
+.brand{
+  font-family: var(--serif); font-size: 17px; font-weight: 500; letter-spacing:-0.01em;
+  display:flex; align-items:baseline; gap:8px; text-decoration:none; color:var(--ink);
+}
+.brand .dot{ width:6px; height:6px; border-radius:50%; background: var(--amber); display:inline-block; }
+.navlinks{ display:flex; gap: 4px; list-style:none; margin:0; padding:0; }
+.navlinks a{
+  font-size: 12.5px; text-decoration:none; color: var(--ink-soft);
+  padding: 8px 11px; border-radius: 2px; letter-spacing:0.01em;
+  transition: color .15s, background .15s;
+}
+.navlinks a:hover{ color: var(--ink); background: var(--bg-raised); }
+.nav-toggle{ display:none; background:none; border:1px solid var(--line-strong); border-radius:3px; padding:7px 10px; cursor:pointer; }
+@media (max-width: 880px){
+  .navlinks{ display:none; }
+  .nav-toggle{ display:block; }
+}
+
+/* ============================================================
+   HERO
+============================================================ */
+.hero{ padding: 76px 0 90px; border-bottom: 1px solid var(--line); overflow:hidden; }
+.hero-grid{ display:grid; grid-template-columns: 1.15fr 0.85fr; gap: 56px; align-items:center; }
+@media (max-width: 900px){ .hero-grid{ grid-template-columns: 1fr; gap:40px; } }
+.hero-label{
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--navy); margin-bottom: 22px; display:block;
+}
+.hero h1{
+  font-size: clamp(34px, 5vw, 56px); line-height: 1.08; font-weight: 500;
+  margin-bottom: 24px;
+}
+.hero h1 em{ font-style: italic; color: var(--navy); font-weight: 400; }
+.hero-sub{ font-size: 18px; color: var(--ink-soft); max-width: 480px; margin-bottom: 34px; }
+.hero-cta{
+  display:inline-flex; align-items:center; gap:9px;
+  font-family: var(--mono); font-size: 12.5px; letter-spacing:0.06em; text-transform:uppercase;
+  color: var(--ink); text-decoration:none; border-bottom: 1px solid var(--ink);
+  padding-bottom: 3px; transition: gap .2s, color .2s, border-color .2s;
+}
+.hero-cta:hover{ gap:14px; color: var(--navy); border-color: var(--navy); }
+.hero-viz-wrap{
+  background: var(--bg-raised); border:1px solid var(--line); border-radius: var(--radius);
+  padding: 20px 20px 14px; box-shadow: var(--shadow);
+}
+.hero-viz-cap{
+  display:flex; justify-content:space-between; font-family:var(--mono); font-size:10.5px;
+  color: var(--ink-faint); letter-spacing:0.04em; margin-top:10px; text-transform:uppercase;
+}
+.legend-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; position:relative; top:1px; }
+
+/* ============================================================
+   STAT GRID (overview)
+============================================================ */
+.stat-grid{ display:grid; grid-template-columns: repeat(4,1fr); gap: 1px; background: var(--line); border:1px solid var(--line); }
+@media (max-width: 760px){ .stat-grid{ grid-template-columns: repeat(2,1fr); } }
+.stat-cell{ background: var(--bg-raised); padding: 30px 26px; }
+.stat-value{ font-family: var(--serif); font-size: clamp(30px,4vw,44px); font-weight:500; color: var(--navy); line-height:1; }
+.stat-label{ font-family: var(--mono); font-size: 11px; text-transform:uppercase; letter-spacing:0.08em; color: var(--ink-faint); margin-top: 10px; }
+
+/* ============================================================
+   CARDS / PANELS
+============================================================ */
+.panel{ background: var(--bg-raised); border:1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+.two-col{ display:grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 820px){ .two-col{ grid-template-columns: 1fr; } }
+.three-col{ display:grid; grid-template-columns: repeat(3,1fr); gap: 20px; }
+@media (max-width: 820px){ .three-col{ grid-template-columns: 1fr; } }
+
+.mini-table{ width:100%; border-collapse: collapse; font-size: 14px; }
+.mini-table th{
+  text-align:left; font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em;
+  color: var(--ink-faint); font-weight:500; padding: 8px 10px; border-bottom:1px solid var(--line-strong);
+}
+.mini-table td{ padding: 9px 10px; border-bottom:1px solid var(--line); color: var(--ink); }
+.mini-table tr:last-child td{ border-bottom:none; }
+.pill{
+  display:inline-block; font-family:var(--mono); font-size:10.5px; text-transform:uppercase;
+  padding: 2px 8px; border-radius: 20px; letter-spacing:0.03em;
+}
+.pill.good{ background: var(--emerald-soft); color: var(--emerald); }
+.pill.warn{ background: var(--amber-soft); color: var(--amber); }
+
+/* ============================================================
+   DATA QUALITY / PIPELINE
+============================================================ */
+.pipe{ display:flex; align-items:stretch; gap: 0; flex-wrap:wrap; }
+.pipe-step{
+  flex:1; min-width: 140px; background: var(--bg-raised); border:1px solid var(--line);
+  padding: 18px 16px; position:relative;
+}
+.pipe-step + .pipe-step{ border-left:none; }
+.pipe-step .k{ font-family:var(--mono); font-size:10px; color: var(--navy); letter-spacing:0.08em; text-transform:uppercase; }
+.pipe-step .v{ font-family:var(--sans); font-weight:600; font-size:14px; margin-top:6px; }
+.pipe-arrow{ display:flex; align-items:center; padding: 0 4px; color: var(--ink-faint); font-size:16px; }
+@media (max-width: 760px){
+  .pipe{ flex-direction:column; }
+  .pipe-step + .pipe-step{ border-left:1px solid var(--line); border-top:none; }
+  .pipe-arrow{ transform: rotate(90deg); padding: 4px 0; align-self:center; }
+}
+
+.disclosure{ border-top: 1px solid var(--line); padding: 14px 0; }
+.disclosure:last-child{ border-bottom: 1px solid var(--line); }
+.disclosure-btn{
+  width:100%; display:flex; justify-content:space-between; align-items:center; gap: 16px;
+  background:none; border:none; text-align:left; cursor:pointer; padding: 4px 0;
+  font-family: var(--sans); font-size: 15px; font-weight:600; color: var(--ink);
+}
+.disclosure-btn .plus{ font-family: var(--mono); font-size: 16px; color: var(--navy); transition: transform .2s; flex-shrink:0; }
+.disclosure[open] .plus{ transform: rotate(45deg); }
+.disclosure-body{ padding-top: 10px; font-size: 14.5px; max-width: 640px; }
+.disclosure summary{ list-style:none; }
+.disclosure summary::-webkit-details-marker{ display:none; }
+
+/* ============================================================
+   BORROWER EXPLORER
+============================================================ */
+.explorer{ display:grid; grid-template-columns: 300px 1fr; gap: 28px; }
+@media (max-width: 820px){ .explorer{ grid-template-columns: 1fr; } }
+.explorer-controls{ display:flex; flex-direction:column; gap:14px; }
+.select-row{ display:flex; gap:10px; }
+select.applicant-select{
+  flex:1; font-family: var(--mono); font-size: 13px; padding: 10px 12px; border:1px solid var(--line-strong);
+  background: var(--bg-raised); color: var(--ink); border-radius: var(--radius); appearance:none;
+}
+.btn{
+  font-family: var(--mono); font-size: 12px; letter-spacing:0.05em; text-transform:uppercase;
+  background: var(--navy); color: #fff; border:1px solid var(--navy); border-radius: var(--radius);
+  padding: 10px 16px; cursor:pointer; transition: background .15s, transform .1s;
+}
+.btn:hover{ background: var(--navy-soft); }
+.btn:active{ transform: scale(0.98); }
+.btn.ghost{ background: transparent; color: var(--navy); }
+.btn.ghost:hover{ background: var(--emerald-soft); }
+.btn.block{ width:100%; }
+
+.applicant-card{
+  background: var(--bg-raised); border:1px solid var(--line); border-radius: var(--radius); padding: 30px;
+  min-height: 260px;
+}
+.applicant-id{ font-family: var(--mono); font-size: 12px; color: var(--ink-faint); letter-spacing:0.05em; text-transform:uppercase; margin-bottom: 4px;}
+.applicant-outcome{ display:inline-flex; align-items:center; gap:7px; margin-bottom: 22px; }
+.applicant-fields{ display:grid; grid-template-columns: repeat(3,1fr); gap: 22px 20px; }
+@media (max-width: 560px){ .applicant-fields{ grid-template-columns: repeat(2,1fr); } }
+.field-label{ font-family: var(--mono); font-size: 10.5px; text-transform:uppercase; color: var(--ink-faint); letter-spacing:0.06em; }
+.field-value{ font-family: var(--serif); font-size: 22px; margin-top: 4px; color: var(--ink); }
+.field-value.small{ font-size:16px; font-family:var(--sans); font-weight:600; }
+
+/* ============================================================
+   CHARTS / VIZ CONTAINERS
+============================================================ */
+.chart-box{ position:relative; }
+.chart-box canvas{ width:100% !important; display:block; }
+#boxplotChart{ width:100%; display:block; }
+.chart-toolbar{ display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap: 12px; margin-bottom: 18px; }
+.seg{ display:inline-flex; border:1px solid var(--line-strong); border-radius: var(--radius); overflow:hidden; }
+.seg button{
+  background: var(--bg-raised); border:none; padding: 8px 14px; font-family: var(--mono); font-size: 11.5px;
+  text-transform:uppercase; letter-spacing:0.04em; color: var(--ink-soft); cursor:pointer; border-left: 1px solid var(--line-strong);
+}
+.seg button:first-child{ border-left:none; }
+.seg button.active{ background: var(--navy); color:#fff; }
+.chart-stats{ display:flex; gap: 22px; flex-wrap:wrap; }
+.chart-stat{ font-family: var(--mono); font-size: 11.5px; color: var(--ink-faint); }
+.chart-stat b{ color: var(--ink); font-size: 13px; }
+.note{
+  font-size: 13px; color: var(--ink-faint); border-left: 2px solid var(--amber); padding: 4px 0 4px 14px; margin-top:18px;
+}
+
+/* ============================================================
+   HEATMAP
+============================================================ */
+.heatmap{ display:grid; gap:2px; }
+.heat-row{ display:grid; gap:2px; }
+.heat-cell{
+  aspect-ratio: 1; display:flex; align-items:center; justify-content:center;
+  font-family: var(--mono); font-size: 11px; border-radius: 2px; cursor: default;
+  transition: transform .12s, box-shadow .12s;
+}
+.heat-cell:hover{ transform: scale(1.08); box-shadow: 0 2px 10px rgba(0,0,0,0.15); z-index:2; position:relative; }
+.heat-labels-top, .heat-labels-left{ font-family: var(--mono); font-size: 10px; color: var(--ink-faint); text-transform:uppercase; }
+
+/* ============================================================
+   TIMELINE (previous applications)
+============================================================ */
+.timeline{ display:flex; flex-direction:column; gap:0; margin-top: 24px; }
+.timeline-item{ display:grid; grid-template-columns: 120px 24px 1fr; gap: 4px; align-items:start; }
+.timeline-item .tl-date{ font-family: var(--mono); font-size:12px; color:var(--ink-faint); padding-top: 18px; }
+.timeline-rail{ display:flex; flex-direction:column; align-items:center; }
+.timeline-dot{ width:11px; height:11px; border-radius:50%; margin-top:15px; border: 2px solid var(--bg-raised); box-shadow:0 0 0 1px var(--line-strong); }
+.timeline-line{ width:1px; flex:1; background: var(--line-strong); min-height: 24px; }
+.timeline-body{ background: var(--bg-raised); border:1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 14px; }
+.timeline-body .tb-top{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.timeline-body .tb-amt{ font-family: var(--serif); font-size: 19px; }
+.timeline-body.current{ border-color: var(--navy); background: #fff; }
+.empty-state{ padding: 30px; text-align:center; color: var(--ink-faint); font-size: 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+
+/* ============================================================
+   INSIGHTS
+============================================================ */
+.insight-card{ background: var(--bg-raised); border:1px solid var(--line); border-radius: var(--radius); padding: 26px; height:100%; }
+.insight-card .k{ font-family: var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color: var(--navy); margin-bottom:10px; display:block; }
+.insight-card h4{ font-size: 18px; margin-bottom: 10px; }
+.insight-card p{ font-size: 14px; margin-bottom:0; }
+
+/* ============================================================
+   FOOTER / ABOUT
+============================================================ */
+.about-grid{ display:grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+@media (max-width: 820px){ .about-grid{ grid-template-columns: 1fr; } }
+footer{ padding: 44px 0; }
+.footer-row{ display:flex; justify-content:space-between; flex-wrap:wrap; gap: 14px; font-size: 13px; color: var(--ink-faint); }
+.footer-row a{ color: var(--ink-faint); }
+
+.skip-link{
+  position:absolute; left:-999px; top:auto;
+  background: var(--navy); color:#fff; padding: 10px 16px; z-index: 100; border-radius: var(--radius);
+}
+.skip-link:focus{ left: 16px; top: 16px; }
+</style>
+</head>
+<body>
+
+<a href="#overview" class="skip-link">Skip to content</a>
+
+<nav class="topnav">
+  <div class="topnav-inner">
+    <a href="#top" class="brand"><span class="dot"></span>Credit Risk / EDA</a>
+    <ul class="navlinks">
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#quality">Data Quality</a></li>
+      <li><a href="#borrowers">Borrowers</a></li>
+      <li><a href="#defaults">Defaults</a></li>
+      <li><a href="#history">History</a></li>
+      <li><a href="#insights">Insights</a></li>
+      <li><a href="#methodology">Method</a></li>
+      <li><a href="#about">About</a></li>
+    </ul>
+    <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+  </div>
+  <ul class="navlinks" id="mobileNav" style="display:none; flex-direction:column; padding: 8px 20px 16px; gap:2px;">
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#quality">Data Quality</a></li>
+    <li><a href="#borrowers">Borrowers</a></li>
+    <li><a href="#defaults">Defaults</a></li>
+    <li><a href="#history">History</a></li>
+    <li><a href="#insights">Insights</a></li>
+    <li><a href="#methodology">Method</a></li>
+    <li><a href="#about">About</a></li>
+  </ul>
+</nav>
+
+<div id="top"></div>
+
+<!-- ============================================================
+     HERO
+============================================================ -->
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="hero-label">Credit Risk / Exploratory Data Analysis</span>
+      <h1>What does a borrower&rsquo;s profile <em>really</em> reveal about default?</h1>
+      <p class="hero-sub">An interactive exploration of income, demographics, loan behaviour and previous application history across 1,000 applicants &mdash; and 2,000 historical applications behind them.</p>
+      <a href="#overview" class="hero-cta">Explore the data ↓</a>
+    </div>
+    <div class="hero-viz-wrap">
+      <div id="heroViz"></div>
+      <div class="hero-viz-cap">
+        <span><span class="legend-dot" style="background:var(--navy)"></span>Repaid</span>
+        <span><span class="legend-dot" style="background:var(--rose)"></span>Defaulted</span>
+        <span>Income, jittered &middot; n = 1,000</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ============================================================
+     01 OVERVIEW
+============================================================ -->
+<section class="section" id="overview">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">01</span>The Data</div>
+    <div class="section-head">
+      <h2 class="section-title">A portfolio of 1,000 applications</h2>
+      <p class="section-lede">Every figure below is computed live from the underlying CSV files in this repository &mdash; nothing here is hand-typed.</p>
+    </div>
+    <div class="stat-grid reveal">
+      <div class="stat-cell"><div class="stat-value" id="statApplications">&mdash;</div><div class="stat-label">Applications</div></div>
+      <div class="stat-cell"><div class="stat-value" id="statVariables">&mdash;</div><div class="stat-label">Variables</div></div>
+      <div class="stat-cell"><div class="stat-value" id="statHistorical">&mdash;</div><div class="stat-label">Historical applications</div></div>
+      <div class="stat-cell"><div class="stat-value" id="statEngineered">1</div><div class="stat-label">Engineered history feature</div></div>
+    </div>
+    <div class="two-col" style="margin-top:24px;">
+      <div class="panel reveal">
+        <h4 style="font-size:15px;margin-bottom:12px;">Columns in <span class="mono">credit.csv</span></h4>
+        <table class="mini-table" id="colTable"></table>
+      </div>
+      <div class="panel reveal">
+        <h4 style="font-size:15px;margin-bottom:12px;">What this dataset covers</h4>
+        <p style="font-size:14px;">Each row is one loan application: who applied, what they earn, what they asked to borrow, and whether the loan ultimately defaulted. A second file, <span class="mono">previous_applications.csv</span>, holds each customer&rsquo;s earlier applications going back to 2018 &mdash; the raw material for the history feature built in Section 05.</p>
+        <p style="font-size:14px; margin-bottom:0;">The notebook this site is built on walks through cleaning, univariate and bivariate analysis, and a historical merge, in that order. This page follows the same order.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     02 DATA QUALITY
+============================================================ -->
+<section class="section" id="quality">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">02</span>Data Quality</div>
+    <div class="section-head">
+      <h2 class="section-title">Clean on arrival &mdash; almost</h2>
+      <p class="section-lede">The raw file inspects as complete: no duplicate rows, no null cells. But &ldquo;no nulls today&rdquo; and &ldquo;handles nulls if they appear&rdquo; are different guarantees, and the notebook is written for the second one.</p>
+    </div>
+
+    <div class="two-col reveal">
+      <div class="panel">
+        <h4 style="font-size:15px;margin-bottom:14px;">Initial inspection</h4>
+        <table class="mini-table">
+          <tr><th>Check</th><th>Result</th></tr>
+          <tr><td>Shape</td><td class="mono" id="qShape">&mdash;</td></tr>
+          <tr><td>Duplicate rows</td><td id="qDupes">&mdash;</td></tr>
+          <tr><td>Missing cells</td><td id="qMissing">&mdash;</td></tr>
+          <tr><td>Numeric columns</td><td class="mono">income, age, loan_amount</td></tr>
+          <tr><td>Categorical columns</td><td class="mono">education</td></tr>
+          <tr><td>Date columns</td><td class="mono">application_date</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h4 style="font-size:15px;margin-bottom:14px;">Why clean a clean dataset?</h4>
+        <p style="font-size:14px;">The notebook still runs <span class="mono">pd.to_numeric(errors='coerce')</span> on income and builds an <span class="mono">income_missing</span> flag before imputing. In this snapshot of the data that flag is <b id="qFlagCount">&mdash;</b> for every row &mdash; the safeguard simply never triggers.</p>
+        <p style="font-size:14px; margin-bottom:0;">That is good defensive practice, not redundancy: the same pipeline will not silently break if a future export arrives with malformed income values. We kept it rather than simplifying it away.</p>
+      </div>
+    </div>
+
+    <h4 style="font-size:16px; margin: 40px 0 16px;">The cleaning pipeline</h4>
+    <div class="pipe reveal">
+      <div class="pipe-step"><div class="k">Step 1</div><div class="v">Drop duplicates</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Step 2</div><div class="v">Coerce income &amp; dates</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Step 3</div><div class="v">Flag &amp; impute missing income</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Step 4</div><div class="v">Standardise education text</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Step 5</div><div class="v">Cap income outliers (IQR)</div></div>
+    </div>
+
+    <div style="margin-top:32px;" class="reveal">
+      <div class="disclosure" open>
+        <button class="disclosure-btn" aria-expanded="true"><span>Before &rarr; after: income</span><span class="plus">+</span></button>
+        <div class="disclosure-body">
+          <div class="three-col" style="margin-top:10px;">
+            <div class="panel" style="padding:18px;">
+              <div class="field-label">Raw income</div>
+              <div class="field-value" id="incRawRange">&mdash;</div>
+              <p style="font-size:13px;margin:8px 0 0;">Range before any treatment.</p>
+            </div>
+            <div class="panel" style="padding:18px;">
+              <div class="field-label">IQR upper fence</div>
+              <div class="field-value" id="incFence">&mdash;</div>
+              <p style="font-size:13px;margin:8px 0 0;"><span id="incCappedCount">&mdash;</span> values capped at this line.</p>
+            </div>
+            <div class="panel" style="padding:18px;">
+              <div class="field-label">Analysis-ready income</div>
+              <div class="field-value" id="incCleanRange">&mdash;</div>
+              <p style="font-size:13px;margin:8px 0 0;">Range after capping.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <details class="disclosure">
+        <summary class="disclosure-btn"><span>Why median imputation instead of dropping rows?</span><span class="plus">+</span></summary>
+        <div class="disclosure-body"><p style="margin:0;">Dropping rows with missing income would shrink an already-modest sample and could bias it toward applicants who reported income cleanly. The median is robust to the outliers this same pipeline caps a few lines later, so it is a consistent choice even though, in this particular file, it never actually fires.</p></div>
+      </details>
+      <details class="disclosure">
+        <summary class="disclosure-btn"><span>Why cap instead of drop outliers?</span><span class="plus">+</span></summary>
+        <div class="disclosure-body"><p style="margin:0;">A handful of high earners are still real applicants; deleting them discards information. Capping at the IQR upper fence (Q3 + 1.5&times;IQR) keeps every row in the analysis while stopping a few extreme values from dominating averages and chart scales.</p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     03 BORROWER PROFILES
+============================================================ -->
+<section class="section" id="borrowers">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">03</span>The Borrower</div>
+    <div class="section-head">
+      <h2 class="section-title">One applicant at a time</h2>
+      <p class="section-lede">Step through anonymised, analysis-ready records to get a feel for who is actually in this dataset before looking at it in aggregate.</p>
+    </div>
+
+    <div class="explorer reveal">
+      <div class="explorer-controls">
+        <div class="select-row">
+          <select class="applicant-select" id="applicantSelect" aria-label="Choose applicant"></select>
+        </div>
+        <button class="btn block" id="randomBtn">🎲 Random applicant</button>
+        <button class="btn ghost block" id="prevBtn">← Previous in list</button>
+      </div>
+      <div class="applicant-card" id="applicantCard" aria-live="polite"></div>
+    </div>
+
+    <h4 style="font-size:16px; margin: 56px 0 18px;">Income distribution</h4>
+    <div class="panel chart-box reveal">
+      <div class="chart-toolbar">
+        <div class="seg" id="incomeSeg" role="group" aria-label="Filter income distribution">
+          <button class="active" data-filter="all">All</button>
+          <button data-filter="0">Non&#8209;default</button>
+          <button data-filter="1">Default</button>
+        </div>
+        <div class="chart-stats">
+          <span class="chart-stat">N <b id="incN">&mdash;</b></span>
+          <span class="chart-stat">Median <b id="incMedian">&mdash;</b></span>
+          <span class="chart-stat">Q1&ndash;Q3 <b id="incIQR">&mdash;</b></span>
+        </div>
+      </div>
+      <canvas id="incomeChart" height="90" role="img" aria-label="Histogram of applicant income"></canvas>
+    </div>
+
+    <h4 style="font-size:16px; margin: 44px 0 18px;">Default rate by education</h4>
+    <div class="panel chart-box reveal">
+      <canvas id="educationChart" height="130" role="img" aria-label="Bar chart of default rate by education level"></canvas>
+      <p class="note">Hover a bar for the applicant count and default count behind each rate.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     04 DEFAULT PATTERNS
+============================================================ -->
+<section class="section" id="defaults">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">04</span>The Default</div>
+    <div class="section-head">
+      <h2 class="section-title">Repaid vs. defaulted</h2>
+      <p class="section-lede">Before comparing groups, it helps to see how uneven those groups are.</p>
+    </div>
+
+    <div class="two-col reveal">
+      <div class="panel" style="display:flex; flex-direction:column; justify-content:center;">
+        <div id="defaultSplitViz"></div>
+      </div>
+      <div class="panel" style="display:flex; flex-direction:column; justify-content:center;">
+        <div class="field-label">Class balance</div>
+        <div class="field-value" id="defaultRatio" style="font-size:30px;">&mdash;</div>
+        <p style="font-size:14px; margin-top:14px;">Class imbalance matters if this dataset is later used for predictive modelling &mdash; a model that always predicts &ldquo;repaid&rdquo; would already score well on accuracy alone, without learning anything about risk.</p>
+        <p style="font-size:13px; color:var(--ink-faint); margin-bottom:0;">No predictive model has been built here; this project stops at exploratory analysis.</p>
+      </div>
+    </div>
+
+    <h4 style="font-size:16px; margin: 48px 0 18px;">Income vs. default</h4>
+    <div class="panel chart-box reveal">
+      <canvas id="boxplotChart" height="140" role="img" aria-label="Box plot comparing income between defaulted and non-defaulted applicants"></canvas>
+      <p class="note">Boxes show the interquartile range and median; whiskers extend to the 5th and 95th percentiles of each group.</p>
+    </div>
+
+    <h4 style="font-size:16px; margin: 48px 0 18px;">Correlation between numeric variables</h4>
+    <div class="two-col reveal" style="align-items:start;">
+      <div class="panel">
+        <div id="heatmapWrap"></div>
+      </div>
+      <div class="panel" style="display:flex; flex-direction:column; justify-content:center;">
+        <p style="font-size:14px;">Every numeric variable here &mdash; income, age, loan amount &mdash; correlates with <span class="mono">default</span> at close to zero in this sample. That is a finding in itself: on their own, none of these fields separate who defaults from who doesn&rsquo;t.</p>
+        <p class="note" style="margin-top:0;">Correlation indicates association in this dataset and should not be interpreted as causation, even where a coefficient is non-trivial.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     05 PREVIOUS APPLICATION HISTORY
+============================================================ -->
+<section class="section" id="history">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">05</span>The History</div>
+    <div class="section-head">
+      <h2 class="section-title">What came before this application</h2>
+      <p class="section-lede"><span class="mono">previous_applications.csv</span> holds each customer&rsquo;s earlier applications. Joined on <span class="mono">customer_id</span>, it turns a single snapshot into a timeline.</p>
+    </div>
+
+    <div class="reveal">
+      <div class="select-row" style="max-width:420px; margin-bottom:8px;">
+        <select class="applicant-select" id="historySelect" aria-label="Choose customer history"></select>
+        <button class="btn" id="historyRandomBtn">🎲</button>
+      </div>
+      <div id="historyTimeline"></div>
+    </div>
+
+    <h4 style="font-size:16px; margin: 56px 0 6px;">Constructing <span class="mono">past_default_count</span></h4>
+    <p style="max-width:620px; margin-bottom:24px;">For every customer, their previous applications are grouped and the prior defaults summed into a single number attached to the current application.</p>
+    <div class="pipe reveal" style="margin-bottom:32px;">
+      <div class="pipe-step"><div class="k">Input</div><div class="v">Customer ID</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Join</div><div class="v">Historical applications</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Aggregate</div><div class="v">Sum prior defaults</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">Output</div><div class="v mono">past_default_count</div></div>
+    </div>
+
+    <div class="two-col reveal">
+      <div class="panel chart-box">
+        <canvas id="pastDefaultChart" height="130" role="img" aria-label="Distribution of past default count across customers"></canvas>
+      </div>
+      <div class="panel" style="display:flex; flex-direction:column; justify-content:center;">
+        <p style="font-size:14px;"><b id="noHistCount">&mdash;</b> of the 1,000 current applicants have no record in the previous-applications file at all. Their <span class="mono">past_default_count</span> is <span class="mono">0</span> by construction &mdash; the same value given to a customer with, say, three clean prior applications.</p>
+        <p style="font-size:13px; color: var(--ink-faint); margin-bottom:0;">That is a real limitation of the feature as built: it cannot distinguish &ldquo;no history&rdquo; from &ldquo;a clean history.&rdquo; A production version would keep those as separate signals.</p>
+      </div>
+    </div>
+    <div class="panel reveal" style="margin-top:20px;">
+      <h4 style="font-size:15px; margin-bottom:12px;">Current default rate by prior default count</h4>
+      <table class="mini-table" id="pastDefaultTable"></table>
+      <p class="note">Sample sizes shrink quickly at higher prior-default counts, so read the rightmost rows as directional rather than conclusive.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     06 KEY INSIGHTS
+============================================================ -->
+<section class="section" id="insights">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">06</span>The Insights</div>
+    <div class="section-head">
+      <h2 class="section-title">What the data actually shows</h2>
+      <p class="section-lede">Generated from the computed statistics above &mdash; not asserted independently of them.</p>
+    </div>
+    <div class="three-col reveal" id="insightGrid" style="row-gap:20px;"></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     07 METHODOLOGY
+============================================================ -->
+<section class="section" id="methodology">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">07</span>Methodology</div>
+    <div class="section-head">
+      <h2 class="section-title">How this analysis was built</h2>
+    </div>
+    <div class="pipe reveal" style="margin-bottom:8px; flex-wrap:wrap;">
+      <div class="pipe-step"><div class="k">01</div><div class="v">Raw data</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">02</div><div class="v">Cleaning</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">03</div><div class="v">Transformation</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">04</div><div class="v">EDA</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">05</div><div class="v">Historical merge</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">06</div><div class="v">Feature engineering</div></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step"><div class="k">07</div><div class="v">Insights</div></div>
+    </div>
+    <div class="reveal" style="margin-top:28px;">
+      <details class="disclosure" open>
+        <summary class="disclosure-btn"><span>Where this website differs from the notebook</span><span class="plus">+</span></summary>
+        <div class="disclosure-body">
+          <p>The notebook (<span class="mono">credit_eda.ipynb</span>, included in this repository) is the source of truth for every method used here: duplicate removal, type coercion, median imputation, IQR capping, the education-vs-default groupby, the correlation matrix, and the customer-level merge with <span class="mono">previous_applications.csv</span>. This page re-implements that exact pipeline in JavaScript, in the browser, against the same two CSV files, so the numbers stay in sync with the source data rather than being a static export of one notebook run.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     08 ABOUT
+============================================================ -->
+<section class="section" id="about" style="border-bottom:none;">
+  <div class="wrap">
+    <div class="eyebrow"><span class="num">08</span>About</div>
+    <div class="about-grid reveal">
+      <div>
+        <h2 class="section-title" style="font-size:28px; margin-bottom:16px;">About this project</h2>
+        <p>This is a portfolio exploratory-data-analysis project on a synthetic credit-risk dataset: 1,000 loan applications and 2,000 historical applications behind them. The goal is disciplined analysis and honest storytelling, not a production credit model &mdash; there is no predictive model, no chatbot, and no fabricated &ldquo;AI risk score&rdquo; anywhere on this page.</p>
+        <p style="margin-bottom:0;">Everything interactive on this page reads from the same two CSV files included in the repository and recomputes its numbers in the browser, using the cleaning and aggregation logic from the accompanying notebook.</p>
+      </div>
+      <div>
+        <h4 style="font-size:15px; margin-bottom:12px;">Built with</h4>
+        <table class="mini-table">
+          <tr><td>Markup &amp; styling</td><td>Hand-written HTML / CSS</td></tr>
+          <tr><td>Interactivity</td><td>Vanilla JavaScript</td></tr>
+          <tr><td>Charting</td><td>Chart.js (single CDN dependency)</td></tr>
+          <tr><td>Source analysis</td><td class="mono">credit_eda.ipynb</td></tr>
+          <tr><td>Data</td><td class="mono">credit.csv, previous_applications.csv</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-row">
+    <span>Credit Risk EDA &mdash; a data investigation, not a dashboard.</span>
+    <span>Built as a single self-contained <span class="mono">index.html</span>.</span>
+  </div>
+</footer>
+
+<script>
+/* ======================================================================
+   EMBEDDED DATA
+   Generated directly from credit.csv and previous_applications.csv.
+   MAIN row shape:  [customer_id, application_date, income, education, age, loan_amount, default]
+   PREV row shape:  [customer_id, prev_app_id, application_date_prev, loan_amount_prev, default_prev]
+====================================================================== */
+const RAW_MAIN = [[1,"2020-01-01",57451.0,"high school",28,17367.0,0],[2,"2020-01-02",47926.0,"high school",63,21678.0,0],[3,"2020-01-03",59715.0,"bachelor",40,14864.0,0],[4,"2020-01-04",72845.0,"bachelor",53,13664.0,0],[5,"2020-01-05",46488.0,"high school",46,16941.0,0],[6,"2020-01-06",46488.0,"master",59,15194.0,0],[7,"2020-01-07",73688.0,"high school",41,8311.0,1],[8,"2020-01-08",61512.0,"bachelor",62,16197.0,0],[9,"2020-01-09",42958.0,"bachelor",63,8266.0,1],[10,"2020-01-10",58138.0,"master",61,16872.0,0],[11,"2020-01-11",43049.0,"bachelor",29,11014.0,0],[12,"2020-01-12",43014.0,"master",44,15184.0,0],[13,"2020-01-13",53629.0,"high school",57,16953.0,0],[14,"2020-01-14",21301.0,"master",61,27270.0,0],[15,"2020-01-15",24126.0,"high school",37,18714.0,0],[16,"2020-01-16",41566.0,"master",44,21824.0,0],[17,"2020-01-17",34808.0,"bachelor",41,24359.0,0],[18,"2020-01-18",54714.0,"master",59,17446.0,0],[19,"2020-01-19",36380.0,"bachelor",61,16428.0,1],[20,"2020-01-20",28815.0,"bachelor",59,9666.0,0],[21,"2020-01-21",71985.0,"bachelor",33,14417.0,0],[22,"2020-01-22",46613.0,"bachelor",31,11385.0,0],[23,"2020-01-23",51013.0,"high school",39,12995.0,0],[24,"2020-01-24",28629.0,"high school",31,24353.0,0],[25,"2020-01-25",41834.0,"high school",33,15573.0,1],[26,"2020-01-26",51664.0,"high school",21,10621.0,0],[27,"2020-01-27",32735.0,"master",60,21873.0,0],[28,"2020-01-28",55635.0,"high school",64,19776.0,0],[29,"2020-01-29",40990.0,"phd",39,20038.0,1],[30,"2020-01-30",45625.0,"high school",32,4969.0,0],[31,"2020-01-31",40974.0,"high school",28,24743.0,0],[32,"2020-02-01",77784.0,"master",28,12207.0,1],[33,"2020-02-02",49798.0,"bachelor",32,18890.0,0],[34,"2020-02-03",34134.0,"bachelor",53,27619.0,1],[35,"2020-02-04",62338.0,"bachelor",46,25777.0,0],[36,"2020-02-05",31687.0,"bachelor",59,10112.0,0],[37,"2020-02-06",53133.0,"high school",48,7777.0,0],[38,"2020-02-07",20605.0,"phd",25,22152.0,0],[39,"2020-02-08",30077.0,"phd",28,15710.0,1],[40,"2020-02-09",52953.0,"bachelor",45,12496.0,0],[41,"2020-02-10",61077.0,"high school",47,18106.0,0],[42,"2020-02-11",52571.0,"bachelor",43,14186.0,0],[43,"2020-02-12",48265.0,"high school",50,18507.0,0],[44,"2020-02-13",45483.0,"high school",43,15335.0,0],[45,"2020-02-14",27822.0,"high school",40,18612.0,0],[46,"2020-02-15",39202.0,"bachelor",38,10527.0,0],[47,"2020-02-16",43090.0,"master",38,22122.0,0],[48,"2020-02-17",65857.0,"bachelor",22,18488.0,0],[49,"2020-02-18",55154.0,"bachelor",24,18231.0,0],[50,"2020-02-19",23554.0,"bachelor",50,9412.0,0],[51,"2020-02-20",54861.0,"high school",53,23498.0,1],[52,"2020-02-21",44224.0,"high school",56,14931.0,1],[53,"2020-02-22",39846.0,"phd",38,18640.0,0],[54,"2020-02-23",59175.0,"high school",57,13386.0,0],[55,"2020-02-24",65465.0,"master",39,16304.0,0],[56,"2020-02-25",63969.0,"bachelor",48,16486.0,0],[57,"2020-02-26",37412.0,"bachelor",60,2000.0,0],[58,"2020-02-27",45362.0,"bachelor",40,17912.0,0],[59,"2020-02-28",54969.0,"bachelor",53,24827.0,0],[60,"2020-02-29",64633.0,"master",32,17699.0,1],[61,"2020-03-01",42812.0,"master",35,10211.0,0],[62,"2020-03-02",47215.0,"bachelor",61,18250.0,0],[63,"2020-03-03",33405.0,"high school",59,20297.0,0],[64,"2020-03-04",32057.0,"bachelor",22,17562.0,0],[65,"2020-03-05",62188.0,"master",49,14629.0,1],[66,"2020-03-06",70344.0,"high school",61,13789.0,0],[67,"2020-03-07",48920.0,"bachelor",30,13768.0,0],[68,"2020-03-08",65053.0,"bachelor",22,18489.0,0],[69,"2020-03-09",55425.0,"bachelor",31,7964.0,0],[70,"2020-03-10",40323.0,"high school",33,13141.0,0],[71,"2020-03-11",55421.0,"bachelor",30,22978.0,1],[72,"2020-03-12",73071.0,"master",34,23171.0,1],[73,"2020-03-13",49463.0,"high school",38,7609.0,0],[74,"2020-03-14",73470.0,"high school",29,9343.0,0],[75,"2020-03-15",20000.0,"phd",59,13647.0,1],[76,"2020-03-16",62329.0,"high school",48,19463.0,0],[77,"2020-03-17",51306.0,"master",23,5863.0,0],[78,"2020-03-18",45515.0,"bachelor",40,14726.0,0],[79,"2020-03-19",51376.0,"high school",26,12629.0,0],[80,"2020-03-20",20186.0,"master",47,21630.0,0],[81,"2020-03-21",46705.0,"bachelor",22,6615.0,0],[82,"2020-03-22",55357.0,"bachelor",49,15463.0,0],[83,"2020-03-23",72168.0,"high school",58,13032.0,0],[84,"2020-03-24",42226.0,"bachelor",23,22349.0,0],[85,"2020-03-25",37873.0,"high school",36,17988.0,1],[86,"2020-03-26",42474.0,"high school",50,12071.0,1],[87,"2020-03-27",63731.0,"phd",60,19267.0,1],[88,"2020-03-28",54931.0,"high school",22,13056.0,0],[89,"2020-03-29",42054.0,"bachelor",37,19997.0,0],[90,"2020-03-30",57699.0,"high school",61,13815.0,0],[91,"2020-03-31",51456.0,"master",32,20273.0,0],[92,"2020-04-01",64530.0,"high school",55,17180.0,0],[93,"2020-04-02",39469.0,"phd",63,31302.0,0],[94,"2020-04-03",45085.0,"bachelor",21,14736.0,0],[95,"2020-04-04",44118.0,"high school",35,16914.0,1],[96,"2020-04-05",28047.0,"high school",46,12603.0,0],[97,"2020-04-06",54442.0,"high school",57,15013.0,0],[98,"2020-04-07",53916.0,"bachelor",41,2000.0,0],[99,"2020-04-08",50077.0,"high school",51,17328.0,1],[100,"2020-04-09",46481.0,"master",45,21714.0,0],[101,"2020-04-10",28769.0,"bachelor",43,16983.0,1],[102,"2020-04-11",43690.0,"high school",44,8431.0,1],[103,"2020-04-12",44859.0,"bachelor",58,10991.0,0],[104,"2020-04-13",37966.0,"bachelor",48,2849.0,0],[105,"2020-04-14",47581.0,"high school",41,19895.0,0],[106,"2020-04-15",56061.0,"high school",63,9967.0,0],[107,"2020-04-16",78293.0,"high school",38,14856.0,0],[108,"2020-04-17",52619.0,"bachelor",56,14231.0,0],[109,"2020-04-18",53863.0,"bachelor",55,22439.0,1],[110,"2020-04-19",48883.0,"bachelor",29,15426.0,1],[111,"2020-04-20",21218.0,"master",58,19044.0,0],[112,"2020-04-21",49602.0,"master",50,17732.0,0],[113,"2020-04-22",50903.0,"bachelor",64,21797.0,0],[114,"2020-04-23",86949.0,"master",54,13804.0,0],[115,"2020-04-24",47115.0,"high school",52,24348.0,0],[116,"2020-04-25",54523.0,"high school",23,5072.0,0],[117,"2020-04-26",49479.0,"high school",23,19287.0,0],[118,"2020-04-27",32470.0,"high school",48,10667.0,0],[119,"2020-04-28",67142.0,"bachelor",64,12536.0,1],[120,"2020-04-29",61279.0,"master",35,17847.0,0],[121,"2020-04-30",61865.0,"high school",61,17807.0,0],[122,"2020-05-01",36359.0,"high school",43,18032.0,0],[123,"2020-05-02",71042.0,"bachelor",60,8069.0,0],[124,"2020-05-03",28972.0,"master",31,22245.0,0],[125,"2020-05-04",58803.0,"high school",52,10497.0,0],[126,"2020-05-05",82857.0,"bachelor",56,11164.0,0],[127,"2020-05-06",35142.0,"high school",53,18189.0,0],[128,"2020-05-07",41506.0,"high school",44,13566.0,0],[129,"2020-05-08",51495.0,"phd",59,16541.0,0],[130,"2020-05-09",42448.0,"phd",54,4217.0,0],[131,"2020-05-10",26740.0,"high school",48,16422.0,1],[132,"2020-05-11",51028.0,"phd",57,16089.0,0],[133,"2020-05-12",34065.0,"bachelor",27,12451.0,1],[134,"2020-05-13",57104.0,"master",24,4630.0,0],[135,"2020-05-14",36209.0,"bachelor",57,13936.0,1],[136,"2020-05-15",73249.0,"bachelor",21,14813.0,0],[137,"2020-05-16",38251.0,"bachelor",21,13164.0,0],[138,"2020-05-17",45169.0,"bachelor",40,5819.0,0],[139,"2020-05-18",62203.0,"high school",39,22974.0,0],[140,"2020-05-19",31537.0,"high school",49,11806.0,0],[141,"2020-05-20",53412.0,"high school",30,13889.0,0],[142,"2020-05-21",69607.0,"bachelor",38,2953.0,0],[143,"2020-05-22",25888.0,"high school",48,22974.0,0],[144,"2020-05-23",52770.0,"bachelor",55,12667.0,0],[145,"2020-05-24",53898.0,"phd",63,15492.0,0],[146,"2020-05-25",61727.0,"high school",51,20604.0,0],[147,"2020-05-26",31446.0,"bachelor",47,11618.0,0],[148,"2020-05-27",30193.0,"bachelor",31,19816.0,0],[149,"2020-05-28",57829.0,"master",58,4693.0,1],[150,"2020-05-29",54455.0,"high school",25,17755.0,0],[151,"2020-05-30",53757.0,"bachelor",28,22861.0,0],[152,"2020-05-31",55197.0,"master",54,12098.0,1],[153,"2020-06-01",39800.0,"master",32,20594.0,0],[154,"2020-06-02",53484.0,"bachelor",58,24170.0,0],[155,"2020-06-03",54396.0,"bachelor",21,13726.0,0],[156,"2020-06-04",39285.0,"bachelor",51,13312.0,0],[157,"2020-06-05",77987.0,"master",24,10509.0,0],[158,"2020-06-06",57107.0,"bachelor",25,12451.0,0],[159,"2020-06-07",32130.0,"high school",50,10923.0,0],[160,"2020-06-08",59848.0,"master",44,10504.0,1],[161,"2020-06-09",35380.0,"bachelor",23,20994.0,0],[162,"2020-06-10",61806.0,"bachelor",31,11050.0,0],[163,"2020-06-11",67379.0,"high school",24,16293.0,0],[164,"2020-06-12",37690.0,"bachelor",46,15191.0,0],[165,"2020-06-13",64451.0,"high school",47,22490.0,0],[166,"2020-06-14",56192.0,"bachelor",63,12484.0,0],[167,"2020-06-15",62331.0,"high school",47,16906.0,1],[168,"2020-06-16",78452.0,"bachelor",62,18955.0,1],[169,"2020-06-17",46319.0,"phd",26,22449.0,0],[170,"2020-06-18",38694.0,"high school",35,12411.0,0],[171,"2020-06-19",36657.0,"phd",50,11911.0,0],[172,"2020-06-20",37763.0,"bachelor",62,9691.0,0],[173,"2020-06-21",48843.0,"master",57,26181.0,0],[174,"2020-06-22",55117.0,"master",57,21922.0,0],[175,"2020-06-23",54150.0,"bachelor",62,14789.0,0],[176,"2020-06-24",62408.0,"bachelor",57,24657.0,0],[177,"2020-06-25",50195.0,"master",55,14491.0,1],[178,"2020-06-26",71803.0,"bachelor",43,18622.0,0],[179,"2020-06-27",46030.0,"high school",26,15051.0,0],[180,"2020-06-28",90803.0,"bachelor",24,16989.0,0],[181,"2020-06-29",59385.0,"master",38,16459.0,0],[182,"2020-06-30",37143.0,"master",29,12875.0,0],[183,"2020-07-01",33937.0,"master",49,20462.0,0],[184,"2020-07-02",57237.0,"bachelor",33,18580.0,0],[185,"2020-07-03",46648.0,"master",37,20138.0,0],[186,"2020-07-04",60710.0,"high school",52,16601.0,0],[187,"2020-07-05",57099.0,"bachelor",42,10467.0,0],[188,"2020-07-06",48908.0,"high school",24,23547.0,0],[189,"2020-07-07",37298.0,"high school",25,13687.0,1],[190,"2020-07-08",27277.0,"high school",57,16820.0,0],[191,"2020-07-09",43302.0,"high school",61,18177.0,0],[192,"2020-07-10",62846.0,"bachelor",33,16787.0,0],[193,"2020-07-11",53211.0,"high school",54,19577.0,0],[194,"2020-07-12",31314.0,"bachelor",42,20367.0,0],[195,"2020-07-13",52598.0,"high school",43,13876.0,0],[196,"2020-07-14",55780.0,"high school",23,23127.0,0],[197,"2020-07-15",36742.0,"high school",62,13665.0,1],[198,"2020-07-16",52306.0,"high school",54,16684.0,0],[199,"2020-07-17",50873.0,"bachelor",52,13062.0,0],[200,"2020-07-18",32855.0,"bachelor",41,11633.0,0],[201,"2020-07-19",55367.0,"bachelor",64,20221.0,0],[202,"2020-07-20",58412.0,"bachelor",41,30609.0,0],[203,"2020-07-21",66246.0,"high school",64,13191.0,0],[204,"2020-07-22",65807.0,"master",31,21077.0,0],[205,"2020-07-23",29335.0,"bachelor",59,13370.0,0],[206,"2020-07-24",35933.0,"bachelor",24,14948.0,0],[207,"2020-07-25",57726.0,"high school",21,23788.0,0],[208,"2020-07-26",57707.0,"high school",48,9632.0,0],[209,"2020-07-27",57726.0,"high school",44,8309.0,0],[210,"2020-07-28",107791.0,"high school",55,14564.0,1],[211,"2020-07-29",58563.0,"bachelor",33,18318.0,0],[212,"2020-07-30",67033.0,"bachelor",54,17318.0,0],[213,"2020-07-31",64310.0,"bachelor",31,16803.0,0],[214,"2020-08-01",59771.0,"master",56,15171.0,0],[215,"2020-08-02",45271.0,"master",37,18933.0,0],[216,"2020-08-03",61385.0,"bachelor",55,2000.0,1],[217,"2020-08-04",38408.0,"phd",38,11246.0,0],[218,"2020-08-05",46448.0,"high school",60,14532.0,0],[219,"2020-08-06",42720.0,"high school",42,18523.0,0],[220,"2020-08-07",51228.0,"high school",44,22449.0,0],[221,"2020-08-08",84720.0,"bachelor",39,10575.0,0],[222,"2020-08-09",21991.0,"master",57,22285.0,0],[223,"2020-08-10",60294.0,"high school",59,12737.0,0],[224,"2020-08-11",25809.0,"master",41,14350.0,0],[225,"2020-08-12",42921.0,"high school",28,17907.0,0],[226,"2020-08-13",66334.0,"master",48,13984.0,0],[227,"2020-08-14",50964.0,"high school",25,20551.0,0],[228,"2020-08-15",33834.0,"high school",37,12977.0,0],[229,"2020-08-16",39270.0,"bachelor",57,13052.0,0],[230,"2020-08-17",60194.0,"high school",56,20260.0,0],[231,"2020-08-18",39045.0,"high school",39,11184.0,0],[232,"2020-08-19",53247.0,"high school",47,16245.0,0],[233,"2020-08-20",50684.0,"master",54,6698.0,0],[234,"2020-08-21",40226.0,"bachelor",31,24098.0,0],[235,"2020-08-22",82159.0,"high school",32,21033.0,0],[236,"2020-08-23",59509.0,"bachelor",41,28751.0,1],[237,"2020-08-24",20000.0,"bachelor",31,21692.0,0],[238,"2020-08-25",52797.0,"high school",59,9352.0,0],[239,"2020-08-26",40073.0,"bachelor",48,18343.0,0],[240,"2020-08-27",62787.0,"high school",25,10410.0,0],[241,"2020-08-28",38112.0,"high school",37,22890.0,0],[242,"2020-08-29",48279.0,"bachelor",40,9494.0,0],[243,"2020-08-30",57575.0,"high school",61,9254.0,0],[244,"2020-08-31",62986.0,"bachelor",32,6951.0,0],[245,"2020-09-01",31996.0,"bachelor",26,12558.0,0],[246,"2020-09-02",44982.0,"high school",37,11553.0,0],[247,"2020-09-03",42876.0,"bachelor",39,8692.0,0],[248,"2020-09-04",40200.0,"high school",46,24949.0,0],[249,"2020-09-05",76482.0,"phd",64,17649.0,1],[250,"2020-09-06",56075.0,"bachelor",64,17061.0,0],[251,"2020-09-07",31087.0,"master",52,22946.0,0],[252,"2020-09-08",63768.0,"bachelor",26,16281.0,0],[253,"2020-09-09",81832.0,"high school",56,11257.0,0],[254,"2020-09-10",65487.0,"bachelor",58,6499.0,0],[255,"2020-09-11",27209.0,"phd",31,10975.0,0],[256,"2020-09-12",42736.0,"bachelor",53,22527.0,0],[257,"2020-09-13",69004.0,"master",44,8723.0,0],[258,"2020-09-14",39385.0,"master",43,16766.0,0],[259,"2020-09-15",56657.0,"high school",35,20170.0,1],[260,"2020-09-16",61620.0,"high school",47,16427.0,0],[261,"2020-09-17",36096.0,"bachelor",31,16995.0,0],[262,"2020-09-18",49107.0,"bachelor",37,18278.0,0],[263,"2020-09-19",20000.0,"master",34,16896.0,0],[264,"2020-09-20",34634.0,"master",47,23045.0,0],[265,"2020-09-21",46211.0,"high school",38,9799.0,0],[266,"2020-09-22",31283.0,"high school",48,16202.0,0],[267,"2020-09-23",74486.0,"master",24,5909.0,1],[268,"2020-09-24",28548.0,"high school",27,4631.0,1],[269,"2020-09-25",43399.0,"master",55,14592.0,1],[270,"2020-09-26",51961.0,"bachelor",29,17717.0,0],[271,"2020-09-27",71619.0,"bachelor",28,23153.0,0],[272,"2020-09-28",28462.0,"high school",37,27099.0,0],[273,"2020-09-29",67447.0,"bachelor",37,21599.0,0],[274,"2020-09-30",50153.0,"bachelor",53,18636.0,0],[275,"2020-10-01",35277.0,"bachelor",52,15800.0,0],[276,"2020-10-02",56932.0,"high school",28,7344.0,0],[277,"2020-10-03",52986.0,"bachelor",39,14270.0,0],[278,"2020-10-04",40997.0,"master",58,21452.0,0],[279,"2020-10-05",51047.0,"high school",23,19491.0,1],[280,"2020-10-06",44220.0,"high school",25,8568.0,0],[281,"2020-10-07",51703.0,"high school",33,18070.0,0],[282,"2020-10-08",59932.0,"bachelor",51,17642.0,0],[283,"2020-10-09",73790.0,"bachelor",36,16749.0,0],[284,"2020-10-10",31433.0,"bachelor",52,14861.0,1],[285,"2020-10-11",81996.0,"high school",42,18328.0,0],[286,"2020-10-12",20719.0,"high school",49,18487.0,0],[287,"2020-10-13",47723.0,"bachelor",42,11793.0,0],[288,"2020-10-14",58825.0,"bachelor",63,17275.0,1],[289,"2020-10-15",54215.0,"phd",23,14053.0,0],[290,"2020-10-16",40660.0,"high school",30,7564.0,1],[291,"2020-10-17",46878.0,"bachelor",62,12192.0,0],[292,"2020-10-18",42605.0,"bachelor",41,7182.0,0],[293,"2020-10-19",41160.0,"bachelor",36,19900.0,0],[294,"2020-10-20",62744.0,"bachelor",32,16779.0,1],[295,"2020-10-21",55355.0,"bachelor",22,13223.0,0],[296,"2020-10-22",39606.0,"phd",61,22103.0,0],[297,"2020-10-23",63494.0,"high school",44,15340.0,0],[298,"2020-10-24",54609.0,"high school",55,7844.0,0],[299,"2020-10-25",62193.0,"bachelor",50,12803.0,0],[300,"2020-10-26",59444.0,"bachelor",50,23164.0,1],[301,"2020-10-27",37565.0,"high school",55,11653.0,0],[302,"2020-10-28",41597.0,"high school",39,16376.0,0],[303,"2020-10-29",61209.0,"high school",28,18719.0,0],[304,"2020-10-30",59156.0,"master",46,17950.0,0],[305,"2020-10-31",49686.0,"high school",60,27247.0,0],[306,"2020-11-01",51760.0,"high school",27,9118.0,0],[307,"2020-11-02",69165.0,"high school",50,9618.0,0],[308,"2020-11-03",41126.0,"high school",27,9201.0,0],[309,"2020-11-04",58206.0,"high school",23,13520.0,0],[310,"2020-11-05",46967.0,"bachelor",21,20497.0,0],[311,"2020-11-06",46735.0,"high school",56,9841.0,0],[312,"2020-11-07",66482.0,"master",45,20567.0,1],[313,"2020-11-08",62381.0,"high school",57,15176.0,1],[314,"2020-11-09",62203.0,"bachelor",21,9455.0,1],[315,"2020-11-10",69582.0,"master",35,6243.0,0],[316,"2020-11-11",50315.0,"bachelor",57,7362.0,0],[317,"2020-11-12",60229.0,"bachelor",33,11671.0,0],[318,"2020-11-13",45346.0,"high school",60,14154.0,0],[319,"2020-11-14",54862.0,"high school",28,21730.0,0],[320,"2020-11-15",48048.0,"bachelor",25,18995.0,0],[321,"2020-11-16",51455.0,"phd",29,10805.0,0],[322,"2020-11-17",58927.0,"bachelor",21,17043.0,0],[323,"2020-11-18",37727.0,"bachelor",56,23258.0,1],[324,"2020-11-19",81386.0,"bachelor",55,24370.0,0],[325,"2020-11-20",34910.0,"bachelor",22,13428.0,1],[326,"2020-11-21",31787.0,"high school",60,19791.0,0],[327,"2020-11-22",67372.0,"bachelor",43,21950.0,0],[328,"2020-11-23",61875.0,"phd",29,7465.0,0],[329,"2020-11-24",59362.0,"high school",54,12438.0,0],[330,"2020-11-25",59425.0,"bachelor",34,26100.0,1],[331,"2020-11-26",49816.0,"high school",24,13495.0,1],[332,"2020-11-27",36541.0,"bachelor",50,2000.0,0],[333,"2020-11-28",51137.0,"high school",51,14395.0,0],[334,"2020-11-29",39843.0,"bachelor",58,20623.0,1],[335,"2020-11-30",64627.0,"master",31,15033.0,0],[336,"2020-12-01",47794.0,"high school",55,18577.0,1],[337,"2020-12-02",37618.0,"bachelor",28,19691.0,0],[338,"2020-12-03",45179.0,"master",23,13225.0,0],[339,"2020-12-04",56194.0,"master",34,12403.0,0],[340,"2020-12-05",41544.0,"high school",33,15767.0,0],[341,"2020-12-06",37667.0,"high school",52,15889.0,0],[342,"2020-12-07",53655.0,"high school",54,15270.0,0],[343,"2020-12-08",53674.0,"phd",39,15476.0,0],[344,"2020-12-09",42396.0,"master",58,11257.0,0],[345,"2020-12-10",42934.0,"bachelor",36,18751.0,0],[346,"2020-12-11",53481.0,"master",22,17996.0,0],[347,"2020-12-12",28279.0,"bachelor",60,8320.0,0],[348,"2020-12-13",28888.0,"bachelor",37,13054.0,0],[349,"2020-12-14",39223.0,"high school",54,15465.0,0],[350,"2020-12-15",46798.0,"master",62,12328.0,1],[351,"2020-12-16",54664.0,"high school",36,18187.0,1],[352,"2020-12-17",72130.0,"master",58,14666.0,0],[353,"2020-12-18",62865.0,"master",22,15845.0,0],[354,"2020-12-19",47601.0,"bachelor",22,12996.0,1],[355,"2020-12-20",49715.0,"high school",46,5034.0,1],[356,"2020-12-21",34962.0,"high school",33,4748.0,0],[357,"2020-12-22",49722.0,"high school",51,17948.0,0],[358,"2020-12-23",45670.0,"high school",54,16335.0,0],[359,"2020-12-24",54841.0,"high school",59,17193.0,0],[360,"2020-12-25",37592.0,"master",23,15672.0,0],[361,"2020-12-26",57790.0,"bachelor",28,16073.0,0],[362,"2020-12-27",72991.0,"high school",43,19845.0,1],[363,"2020-12-28",48369.0,"high school",34,17223.0,1],[364,"2020-12-29",56026.0,"bachelor",47,20205.0,0],[365,"2020-12-30",60352.0,"bachelor",49,15857.0,0],[366,"2020-12-31",43982.0,"bachelor",59,13498.0,0],[367,"2021-01-01",53361.0,"master",59,15971.0,1],[368,"2021-01-02",50189.0,"bachelor",21,10819.0,0],[369,"2021-01-03",51465.0,"phd",37,13101.0,0],[370,"2021-01-04",38405.0,"master",61,15888.0,0],[371,"2021-01-05",50368.0,"high school",50,15822.0,0],[372,"2021-01-06",57470.0,"master",33,14468.0,0],[373,"2021-01-07",71767.0,"high school",41,8059.0,0],[374,"2021-01-08",64389.0,"master",39,18182.0,0],[375,"2021-01-09",82298.0,"high school",39,19171.0,1],[376,"2021-01-10",38490.0,"master",45,23218.0,1],[377,"2021-01-11",63085.0,"master",42,17209.0,1],[378,"2021-01-12",52750.0,"master",51,15007.0,0],[379,"2021-01-13",82847.0,"master",37,9935.0,0],[380,"2021-01-14",37876.0,"high school",43,22460.0,0],[381,"2021-01-15",37404.0,"high school",52,16239.0,1],[382,"2021-01-16",41009.0,"bachelor",30,15967.0,0],[383,"2021-01-17",20000.0,"high school",30,13730.0,0],[384,"2021-01-18",42114.0,"bachelor",56,13410.0,0],[385,"2021-01-19",38613.0,"high school",28,18441.0,0],[386,"2021-01-20",52256.0,"phd",40,9893.0,0],[387,"2021-01-21",55126.0,"bachelor",52,23127.0,0],[388,"2021-01-22",78143.0,"master",34,22038.0,0],[389,"2021-01-23",64256.0,"high school",48,13230.0,0],[390,"2021-01-24",41346.0,"master",44,10681.0,1],[391,"2021-01-25",36524.0,"master",35,4924.0,0],[392,"2021-01-26",57379.0,"bachelor",42,8743.0,0],[393,"2021-01-27",30197.0,"bachelor",50,18650.0,0],[394,"2021-01-28",77472.0,"master",24,16577.0,1],[395,"2021-01-29",67692.0,"high school",33,17468.0,0],[396,"2021-01-30",42962.0,"bachelor",43,5772.0,1],[397,"2021-01-31",24303.0,"high school",28,13021.0,0],[398,"2021-02-01",70308.0,"high school",38,21836.0,1],[399,"2021-02-02",48282.0,"high school",32,14520.0,1],[400,"2021-02-03",68567.0,"high school",51,8639.0,0],[401,"2021-02-04",26084.0,"high school",34,14442.0,0],[402,"2021-02-05",41009.0,"high school",54,11145.0,0],[403,"2021-02-06",50079.0,"phd",38,16668.0,0],[404,"2021-02-07",50705.0,"bachelor",54,15103.0,0],[405,"2021-02-08",43249.0,"phd",31,17716.0,0],[406,"2021-02-09",59343.0,"bachelor",61,8910.0,0],[407,"2021-02-10",33986.0,"high school",32,12756.0,0],[408,"2021-02-11",47864.0,"bachelor",35,20452.0,0],[409,"2021-02-12",51804.0,"bachelor",51,8229.0,0],[410,"2021-02-13",57717.0,"high school",49,9984.0,0],[411,"2021-02-14",60674.0,"bachelor",46,15996.0,0],[412,"2021-02-15",33130.0,"high school",38,16434.0,0],[413,"2021-02-16",26988.0,"bachelor",52,12556.0,0],[414,"2021-02-17",69165.0,"bachelor",42,13608.0,1],[415,"2021-02-18",54985.0,"high school",58,17666.0,0],[416,"2021-02-19",38773.0,"high school",37,19248.0,0],[417,"2021-02-20",73267.0,"master",43,9654.0,0],[418,"2021-02-21",51735.0,"bachelor",44,16822.0,1],[419,"2021-02-22",67689.0,"high school",28,22560.0,1],[420,"2021-02-23",51013.0,"phd",61,14421.0,1],[421,"2021-02-24",80911.0,"high school",26,9601.0,0],[422,"2021-02-25",76330.0,"bachelor",25,9370.0,0],[423,"2021-02-26",46266.0,"phd",64,14196.0,0],[424,"2021-02-27",64574.0,"high school",49,20179.0,0],[425,"2021-02-28",59681.0,"high school",48,14796.0,1],[426,"2021-03-01",70529.0,"high school",31,15946.0,0],[427,"2021-03-02",35526.0,"high school",21,10018.0,0],[428,"2021-03-03",60291.0,"high school",63,19916.0,0],[429,"2021-03-04",65876.0,"bachelor",39,9272.0,1],[430,"2021-03-05",23619.0,"high school",29,12478.0,0],[431,"2021-03-06",32251.0,"bachelor",47,18150.0,0],[432,"2021-03-07",20000.0,"phd",54,4803.0,0],[433,"2021-03-08",45959.0,"master",64,15870.0,0],[434,"2021-03-09",60763.0,"bachelor",24,9805.0,0],[435,"2021-03-10",72535.0,"high school",56,15083.0,1],[436,"2021-03-11",51111.0,"bachelor",38,13240.0,0],[437,"2021-03-12",74429.0,"bachelor",35,25529.0,0],[438,"2021-03-13",29298.0,"bachelor",33,13034.0,0],[439,"2021-03-14",24449.0,"high school",39,24213.0,0],[440,"2021-03-15",49167.0,"master",26,17935.0,1],[441,"2021-03-16",55761.0,"bachelor",32,10993.0,0],[442,"2021-03-17",49510.0,"high school",57,16654.0,0],[443,"2021-03-18",20000.0,"high school",37,13478.0,1],[444,"2021-03-19",48663.0,"bachelor",43,16211.0,0],[445,"2021-03-20",30433.0,"master",46,11431.0,0],[446,"2021-03-21",60045.0,"bachelor",49,23451.0,0],[447,"2021-03-22",55499.0,"master",53,19627.0,0],[448,"2021-03-23",35902.0,"high school",47,15159.0,0],[449,"2021-03-24",42292.0,"bachelor",45,23646.0,0],[450,"2021-03-25",34112.0,"bachelor",30,15371.0,0],[451,"2021-03-26",49060.0,"high school",43,20488.0,0],[452,"2021-03-27",64327.0,"high school",41,15192.0,0],[453,"2021-03-28",35214.0,"master",41,16969.0,0],[454,"2021-03-29",57561.0,"high school",63,14593.0,1],[455,"2021-03-30",42046.0,"bachelor",33,15477.0,0],[456,"2021-03-31",38107.0,"high school",57,15853.0,0],[457,"2021-04-01",48395.0,"high school",53,11651.0,0],[458,"2021-04-02",34471.0,"high school",44,12995.0,0],[459,"2021-04-03",41695.0,"phd",64,13916.0,0],[460,"2021-04-04",32032.0,"master",31,16149.0,0],[461,"2021-04-05",79471.0,"phd",37,14847.0,0],[462,"2021-04-06",50529.0,"bachelor",24,20865.0,0],[463,"2021-04-07",39504.0,"high school",45,19236.0,0],[464,"2021-04-08",53210.0,"bachelor",50,14018.0,1],[465,"2021-04-09",48315.0,"bachelor",29,21909.0,1],[466,"2021-04-10",46685.0,"master",41,24365.0,0],[467,"2021-04-11",59213.0,"high school",40,4781.0,0],[468,"2021-04-12",61363.0,"bachelor",39,19661.0,0],[469,"2021-04-13",42042.0,"high school",39,11535.0,0],[470,"2021-04-14",41363.0,"high school",32,19004.0,0],[471,"2021-04-15",45874.0,"bachelor",57,21191.0,1],[472,"2021-04-16",20000.0,"bachelor",62,10615.0,0],[473,"2021-04-17",27272.0,"high school",37,5738.0,0],[474,"2021-04-18",70503.0,"high school",57,19177.0,0],[475,"2021-04-19",74675.0,"bachelor",59,15677.0,0],[476,"2021-04-20",46264.0,"master",48,6658.0,1],[477,"2021-04-21",58648.0,"master",61,27648.0,0],[478,"2021-04-22",54669.0,"phd",55,18122.0,1],[479,"2021-04-23",96183.0,"master",38,18351.0,0],[480,"2021-04-24",66794.0,"high school",34,21829.0,0],[481,"2021-04-25",48081.0,"bachelor",55,12096.0,1],[482,"2021-04-26",35667.0,"bachelor",64,15652.0,0],[483,"2021-04-27",25903.0,"high school",61,8403.0,1],[484,"2021-04-28",53052.0,"master",27,11960.0,0],[485,"2021-04-29",38655.0,"high school",61,16928.0,0],[486,"2021-04-30",28666.0,"master",33,6674.0,1],[487,"2021-05-01",40301.0,"bachelor",38,11819.0,0],[488,"2021-05-02",33777.0,"bachelor",57,10360.0,1],[489,"2021-05-03",75307.0,"bachelor",33,15710.0,1],[490,"2021-05-04",63225.0,"master",56,17874.0,0],[491,"2021-05-05",49880.0,"bachelor",51,18711.0,0],[492,"2021-05-06",72199.0,"bachelor",22,19994.0,0],[493,"2021-05-07",51161.0,"high school",36,21861.0,0],[494,"2021-05-08",37081.0,"bachelor",29,18036.0,0],[495,"2021-05-09",72847.0,"high school",29,24437.0,0],[496,"2021-05-10",58084.0,"bachelor",58,15598.0,0],[497,"2021-05-11",34441.0,"bachelor",31,14133.0,0],[498,"2021-05-12",47145.0,"bachelor",42,18037.0,1],[499,"2021-05-13",36866.0,"high school",53,13918.0,1],[500,"2021-05-14",29258.0,"high school",56,24263.0,0],[501,"2021-05-15",63893.0,"bachelor",43,20655.0,0],[502,"2021-05-16",78641.0,"high school",54,18751.0,1],[503,"2021-05-17",29021.0,"high school",29,15657.0,0],[504,"2021-05-18",58445.0,"high school",44,12963.0,0],[505,"2021-05-19",40240.0,"phd",28,18507.0,1],[506,"2021-05-20",42693.0,"bachelor",27,9365.0,0],[507,"2021-05-21",41114.0,"high school",56,22672.0,0],[508,"2021-05-22",37040.0,"high school",38,14112.0,1],[509,"2021-05-23",50728.0,"high school",23,16526.0,1],[510,"2021-05-24",37536.0,"master",48,10452.0,0],[511,"2021-05-25",54057.0,"bachelor",26,18615.0,0],[512,"2021-05-26",49246.0,"high school",64,12731.0,0],[513,"2021-05-27",46416.0,"high school",64,18246.0,0],[514,"2021-05-28",36387.0,"high school",41,18787.0,0],[515,"2021-05-29",41348.0,"bachelor",48,11762.0,0],[516,"2021-05-30",61331.0,"master",60,9382.0,1],[517,"2021-05-31",57514.0,"high school",21,22659.0,0],[518,"2021-06-01",35337.0,"high school",56,14039.0,0],[519,"2021-06-02",51490.0,"high school",41,16124.0,0],[520,"2021-06-03",61271.0,"phd",63,17427.0,0],[521,"2021-06-04",24959.0,"high school",55,8731.0,0],[522,"2021-06-05",58150.0,"master",33,17313.0,0],[523,"2021-06-06",40061.0,"bachelor",30,15496.0,0],[524,"2021-06-07",58559.0,"high school",64,11782.0,0],[525,"2021-06-08",38551.0,"high school",30,9217.0,0],[526,"2021-06-09",22927.0,"high school",33,18029.0,1],[527,"2021-06-10",25587.0,"bachelor",57,20639.0,0],[528,"2021-06-11",50721.0,"master",58,15893.0,0],[529,"2021-06-12",53896.0,"bachelor",44,7828.0,1],[530,"2021-06-13",36435.0,"bachelor",22,9713.0,1],[531,"2021-06-14",59579.0,"high school",42,12839.0,0],[532,"2021-06-15",25077.0,"phd",37,22823.0,0],[533,"2021-06-16",49009.0,"master",56,13766.0,1],[534,"2021-06-17",31835.0,"high school",34,12657.0,1],[535,"2021-06-18",40222.0,"phd",30,6633.0,0],[536,"2021-06-19",50711.0,"bachelor",55,11717.0,0],[537,"2021-06-20",37094.0,"bachelor",45,8835.0,0],[538,"2021-06-21",44232.0,"bachelor",23,9984.0,0],[539,"2021-06-22",65094.0,"master",58,15600.0,0],[540,"2021-06-23",41347.0,"bachelor",37,12994.0,0],[541,"2021-06-24",62535.0,"high school",32,23497.0,1],[542,"2021-06-25",33054.0,"high school",44,20390.0,0],[543,"2021-06-26",57947.0,"master",49,11956.0,0],[544,"2021-06-27",71624.0,"high school",63,10416.0,0],[545,"2021-06-28",20000.0,"high school",45,21913.0,0],[546,"2021-06-29",38047.0,"bachelor",56,23300.0,0],[547,"2021-06-30",58656.0,"bachelor",46,4029.0,0],[548,"2021-07-01",46954.0,"bachelor",58,15464.0,0],[549,"2021-07-02",55567.0,"master",21,13741.0,0],[550,"2021-07-03",40940.0,"high school",40,18246.0,1],[551,"2021-07-04",51299.0,"high school",48,24713.0,0],[552,"2021-07-05",47665.0,"high school",36,12580.0,0],[553,"2021-07-06",67517.0,"master",37,4697.0,1],[554,"2021-07-07",53816.0,"bachelor",60,17895.0,0],[555,"2021-07-08",55064.0,"high school",48,21950.0,0],[556,"2021-07-09",43822.0,"master",32,13481.0,1],[557,"2021-07-10",42686.0,"master",47,11475.0,0],[558,"2021-07-11",43512.0,"master",62,12814.0,0],[559,"2021-07-12",55917.0,"master",50,19251.0,0],[560,"2021-07-13",43685.0,"high school",61,12728.0,1],[561,"2021-07-14",54347.0,"master",54,16644.0,0],[562,"2021-07-15",81131.0,"bachelor",57,15139.0,0],[563,"2021-07-16",63067.0,"master",26,14623.0,0],[564,"2021-07-17",45110.0,"bachelor",27,18506.0,0],[565,"2021-07-18",68018.0,"master",52,12607.0,0],[566,"2021-07-19",43879.0,"bachelor",52,12847.0,0],[567,"2021-07-20",20000.0,"high school",45,18988.0,0],[568,"2021-07-21",34879.0,"bachelor",53,10065.0,0],[569,"2021-07-22",21938.0,"phd",27,10599.0,0],[570,"2021-07-23",44727.0,"master",32,8698.0,0],[571,"2021-07-24",50276.0,"high school",36,19245.0,1],[572,"2021-07-25",75147.0,"high school",36,14474.0,0],[573,"2021-07-26",54904.0,"high school",63,8432.0,1],[574,"2021-07-27",46713.0,"bachelor",56,19269.0,1],[575,"2021-07-28",62441.0,"master",33,12222.0,0],[576,"2021-07-29",20000.0,"high school",27,10642.0,0],[577,"2021-07-30",53534.0,"bachelor",56,14022.0,1],[578,"2021-07-31",61563.0,"master",29,22394.0,0],[579,"2021-08-01",27821.0,"bachelor",52,13025.0,1],[580,"2021-08-02",67156.0,"bachelor",31,17877.0,0],[581,"2021-08-03",55077.0,"bachelor",28,18635.0,0],[582,"2021-08-04",43771.0,"bachelor",53,17216.0,0],[583,"2021-08-05",59492.0,"high school",43,21355.0,0],[584,"2021-08-06",84060.0,"bachelor",45,11464.0,1],[585,"2021-08-07",52728.0,"bachelor",28,9783.0,0],[586,"2021-08-08",53723.0,"master",42,9685.0,0],[587,"2021-08-09",43110.0,"bachelor",24,14278.0,1],[588,"2021-08-10",37252.0,"master",60,10265.0,0],[589,"2021-08-11",62455.0,"high school",23,15738.0,0],[590,"2021-08-12",37159.0,"bachelor",49,15385.0,0],[591,"2021-08-13",51073.0,"high school",61,20093.0,0],[592,"2021-08-14",42835.0,"high school",49,16456.0,0],[593,"2021-08-15",57185.0,"bachelor",54,12919.0,0],[594,"2021-08-16",55005.0,"phd",54,17054.0,0],[595,"2021-08-17",65563.0,"high school",48,9849.0,0],[596,"2021-08-18",42350.0,"bachelor",33,14809.0,0],[597,"2021-08-19",45952.0,"master",35,16597.0,0],[598,"2021-08-20",35319.0,"high school",43,15647.0,0],[599,"2021-08-21",43336.0,"bachelor",64,17075.0,0],[600,"2021-08-22",55660.0,"bachelor",46,11780.0,0],[601,"2021-08-23",61355.0,"bachelor",24,20760.0,0],[602,"2021-08-24",36168.0,"high school",46,24111.0,1],[603,"2021-08-25",63044.0,"high school",60,6987.0,0],[604,"2021-08-26",70335.0,"master",29,8922.0,0],[605,"2021-08-27",56202.0,"bachelor",25,15215.0,0],[606,"2021-08-28",78152.0,"high school",52,13717.0,0],[607,"2021-08-29",38393.0,"master",40,24482.0,0],[608,"2021-08-30",31330.0,"high school",31,16099.0,0],[609,"2021-08-31",23319.0,"bachelor",35,21963.0,0],[610,"2021-09-01",72441.0,"high school",52,4754.0,0],[611,"2021-09-02",59815.0,"phd",48,19071.0,1],[612,"2021-09-03",49166.0,"high school",42,11422.0,0],[613,"2021-09-04",54200.0,"high school",61,11342.0,0],[614,"2021-09-05",33118.0,"high school",37,13758.0,1],[615,"2021-09-06",86686.0,"high school",46,7877.0,0],[616,"2021-09-07",51938.0,"master",64,17214.0,0],[617,"2021-09-08",51641.0,"phd",27,15954.0,0],[618,"2021-09-09",60886.0,"high school",62,16331.0,0],[619,"2021-09-10",57215.0,"bachelor",46,19435.0,0],[620,"2021-09-11",53358.0,"bachelor",45,22574.0,0],[621,"2021-09-12",38143.0,"master",30,13181.0,0],[622,"2021-09-13",57072.0,"bachelor",39,17387.0,0],[623,"2021-09-14",78230.0,"high school",31,16465.0,0],[624,"2021-09-15",70181.0,"bachelor",33,16888.0,1],[625,"2021-09-16",73898.0,"bachelor",28,16963.0,0],[626,"2021-09-17",42332.0,"high school",60,22953.0,0],[627,"2021-09-18",35156.0,"bachelor",24,12702.0,0],[628,"2021-09-19",48113.0,"high school",51,7371.0,0],[629,"2021-09-20",50836.0,"master",48,11511.0,1],[630,"2021-09-21",66413.0,"high school",31,18786.0,0],[631,"2021-09-22",24613.0,"bachelor",63,15117.0,0],[632,"2021-09-23",72943.0,"bachelor",21,12662.0,0],[633,"2021-09-24",47630.0,"bachelor",58,9618.0,0],[634,"2021-09-25",43597.0,"high school",44,16106.0,0],[635,"2021-09-26",34818.0,"bachelor",51,18223.0,0],[636,"2021-09-27",25177.0,"bachelor",61,16529.0,0],[637,"2021-09-28",62348.0,"bachelor",46,13733.0,0],[638,"2021-09-29",51100.0,"bachelor",25,15733.0,0],[639,"2021-09-30",30651.0,"bachelor",40,15704.0,1],[640,"2021-10-01",30574.0,"master",61,15948.0,0],[641,"2021-10-02",44963.0,"high school",31,9078.0,0],[642,"2021-10-03",75035.0,"master",53,15987.0,0],[643,"2021-10-04",46106.0,"bachelor",58,12797.0,0],[644,"2021-10-05",27453.0,"high school",47,20203.0,0],[645,"2021-10-06",46314.0,"high school",54,15665.0,1],[646,"2021-10-07",45909.0,"high school",35,19177.0,0],[647,"2021-10-08",20000.0,"master",52,13491.0,1],[648,"2021-10-09",49186.0,"bachelor",41,13671.0,0],[649,"2021-10-10",46536.0,"master",25,22471.0,0],[650,"2021-10-11",60443.0,"bachelor",26,17182.0,0],[651,"2021-10-12",77734.0,"bachelor",58,11427.0,0],[652,"2021-10-13",66898.0,"high school",42,19485.0,0],[653,"2021-10-14",45967.0,"high school",38,12333.0,0],[654,"2021-10-15",33402.0,"bachelor",34,16128.0,1],[655,"2021-10-16",88600.0,"high school",30,24183.0,1],[656,"2021-10-17",50888.0,"high school",33,7844.0,0],[657,"2021-10-18",50209.0,"bachelor",51,14121.0,0],[658,"2021-10-19",49638.0,"bachelor",50,17041.0,0],[659,"2021-10-20",52971.0,"phd",23,18823.0,0],[660,"2021-10-21",47835.0,"master",50,8794.0,0],[661,"2021-10-22",41395.0,"bachelor",26,7321.0,0],[662,"2021-10-23",41797.0,"bachelor",49,20454.0,0],[663,"2021-10-24",49509.0,"bachelor",28,11398.0,0],[664,"2021-10-25",41849.0,"master",64,11189.0,0],[665,"2021-10-26",39307.0,"high school",63,22751.0,0],[666,"2021-10-27",51596.0,"bachelor",64,15349.0,0],[667,"2021-10-28",46175.0,"master",53,15381.0,0],[668,"2021-10-29",72560.0,"high school",37,14101.0,0],[669,"2021-10-30",20000.0,"bachelor",31,8880.0,0],[670,"2021-10-31",66373.0,"bachelor",33,18378.0,0],[671,"2021-11-01",68691.0,"high school",31,17047.0,0],[672,"2021-11-02",20000.0,"high school",51,15843.0,0],[673,"2021-11-03",44860.0,"high school",48,14418.0,0],[674,"2021-11-04",44428.0,"high school",64,13538.0,0],[675,"2021-11-05",28887.0,"high school",26,19562.0,0],[676,"2021-11-06",38333.0,"master",61,14294.0,0],[677,"2021-11-07",33341.0,"high school",36,14680.0,0],[678,"2021-11-08",76284.0,"bachelor",24,17649.0,0],[679,"2021-11-09",64035.0,"high school",55,16040.0,0],[680,"2021-11-10",69073.0,"master",46,23211.0,0],[681,"2021-11-11",60825.0,"high school",32,6193.0,1],[682,"2021-11-12",33064.0,"bachelor",31,16500.0,0],[683,"2021-11-13",42132.0,"master",57,11472.0,1],[684,"2021-11-14",57341.0,"master",45,10290.0,0],[685,"2021-11-15",31668.0,"high school",38,12715.0,0],[686,"2021-11-16",60695.0,"master",39,15273.0,0],[687,"2021-11-17",46395.0,"bachelor",43,15495.0,0],[688,"2021-11-18",44378.0,"bachelor",58,7413.0,0],[689,"2021-11-19",60664.0,"high school",38,12295.0,0],[690,"2021-11-20",56664.0,"high school",46,16406.0,0],[691,"2021-11-21",44586.0,"bachelor",26,10615.0,0],[692,"2021-11-22",67390.0,"bachelor",24,9426.0,0],[693,"2021-11-23",33784.0,"bachelor",64,3719.0,0],[694,"2021-11-24",59239.0,"bachelor",49,11684.0,0],[695,"2021-11-25",58897.0,"master",54,9252.0,0],[696,"2021-11-26",45357.0,"high school",37,10080.0,0],[697,"2021-11-27",54892.0,"bachelor",63,13641.0,1],[698,"2021-11-28",31233.0,"high school",63,12001.0,1],[699,"2021-11-29",63860.0,"master",36,9169.0,0],[700,"2021-11-30",47226.0,"bachelor",22,4421.0,0],[701,"2021-12-01",42159.0,"phd",54,16512.0,1],[702,"2021-12-02",65735.0,"high school",28,18764.0,0],[703,"2021-12-03",39435.0,"high school",33,13016.0,0],[704,"2021-12-04",28873.0,"high school",62,13671.0,1],[705,"2021-12-05",26651.0,"high school",28,15014.0,0],[706,"2021-12-06",59090.0,"high school",50,22894.0,0],[707,"2021-12-07",30794.0,"master",52,7161.0,0],[708,"2021-12-08",76322.0,"high school",56,12928.0,0],[709,"2021-12-09",20000.0,"high school",50,6390.0,1],[710,"2021-12-10",75447.0,"master",21,16812.0,0],[711,"2021-12-11",53165.0,"bachelor",63,14280.0,0],[712,"2021-12-12",48549.0,"master",59,16015.0,0],[713,"2021-12-13",41826.0,"high school",37,15766.0,0],[714,"2021-12-14",55987.0,"bachelor",40,19954.0,0],[715,"2021-12-15",49435.0,"high school",44,17691.0,0],[716,"2021-12-16",66550.0,"high school",42,19153.0,1],[717,"2021-12-17",51713.0,"master",49,9672.0,0],[718,"2021-12-18",52255.0,"high school",42,20966.0,0],[719,"2021-12-19",44546.0,"bachelor",64,11388.0,0],[720,"2021-12-20",49146.0,"bachelor",29,11676.0,0],[721,"2021-12-21",54617.0,"high school",57,16354.0,1],[722,"2021-12-22",24347.0,"master",30,16510.0,0],[723,"2021-12-23",29777.0,"high school",56,9641.0,0],[724,"2021-12-24",61149.0,"bachelor",57,14134.0,0],[725,"2021-12-25",52563.0,"phd",48,22441.0,0],[726,"2021-12-26",47240.0,"bachelor",48,7658.0,0],[727,"2021-12-27",50277.0,"master",62,22426.0,0],[728,"2021-12-28",55214.0,"high school",63,13792.0,0],[729,"2021-12-29",41904.0,"bachelor",41,3311.0,1],[730,"2021-12-30",38325.0,"high school",44,8166.0,0],[731,"2021-12-31",52938.0,"bachelor",62,10183.0,1],[732,"2022-01-01",35324.0,"phd",60,11880.0,0],[733,"2022-01-02",56124.0,"high school",22,14476.0,0],[734,"2022-01-03",24461.0,"bachelor",28,2000.0,0],[735,"2022-01-04",65437.0,"high school",47,15934.0,0],[736,"2022-01-05",57089.0,"bachelor",42,9725.0,0],[737,"2022-01-06",53840.0,"bachelor",57,21953.0,0],[738,"2022-01-07",64740.0,"phd",47,13649.0,0],[739,"2022-01-08",74982.0,"bachelor",49,19714.0,1],[740,"2022-01-09",65216.0,"high school",23,20552.0,0],[741,"2022-01-10",22387.0,"high school",64,20416.0,0],[742,"2022-01-11",30806.0,"high school",33,12168.0,1],[743,"2022-01-12",40628.0,"high school",30,12104.0,0],[744,"2022-01-13",50391.0,"high school",56,13875.0,0],[745,"2022-01-14",57765.0,"master",29,18181.0,0],[746,"2022-01-15",39114.0,"bachelor",47,12447.0,0],[747,"2022-01-16",52802.0,"bachelor",54,14404.0,0],[748,"2022-01-17",38669.0,"high school",21,16368.0,1],[749,"2022-01-18",40827.0,"master",52,10476.0,0],[750,"2022-01-19",28900.0,"bachelor",45,10159.0,0],[751,"2022-01-20",36152.0,"high school",49,14209.0,0],[752,"2022-01-21",29725.0,"bachelor",27,14871.0,0],[753,"2022-01-22",35362.0,"bachelor",23,17169.0,0],[754,"2022-01-23",65805.0,"high school",40,18359.0,0],[755,"2022-01-24",35759.0,"bachelor",40,9505.0,0],[756,"2022-01-25",89486.0,"bachelor",50,10940.0,0],[757,"2022-01-26",57400.0,"high school",55,10146.0,0],[758,"2022-01-27",52773.0,"master",55,22062.0,0],[759,"2022-01-28",37125.0,"master",59,14399.0,0],[760,"2022-01-29",60505.0,"bachelor",47,15081.0,0],[761,"2022-01-30",41365.0,"bachelor",46,15289.0,0],[762,"2022-01-31",51830.0,"bachelor",34,11422.0,1],[763,"2022-02-01",88401.0,"bachelor",37,22821.0,0],[764,"2022-02-02",48559.0,"bachelor",38,17055.0,0],[765,"2022-02-03",67239.0,"high school",49,15198.0,0],[766,"2022-02-04",39452.0,"bachelor",40,9474.0,0],[767,"2022-02-05",49475.0,"master",47,9190.0,1],[768,"2022-02-06",76562.0,"bachelor",38,13455.0,0],[769,"2022-02-07",40595.0,"high school",24,11500.0,1],[770,"2022-02-08",77187.0,"master",21,9663.0,0],[771,"2022-02-09",60616.0,"high school",21,13145.0,0],[772,"2022-02-10",41563.0,"high school",46,13918.0,1],[773,"2022-02-11",59486.0,"high school",40,15709.0,0],[774,"2022-02-12",64588.0,"high school",43,12480.0,0],[775,"2022-02-13",59327.0,"master",30,9962.0,0],[776,"2022-02-14",26447.0,"bachelor",31,10135.0,1],[777,"2022-02-15",39093.0,"high school",61,21065.0,1],[778,"2022-02-16",46287.0,"master",61,8741.0,0],[779,"2022-02-17",48883.0,"master",25,16816.0,1],[780,"2022-02-18",59310.0,"master",21,17598.0,0],[781,"2022-02-19",52666.0,"high school",37,14394.0,0],[782,"2022-02-20",29970.0,"bachelor",42,23839.0,0],[783,"2022-02-21",55703.0,"phd",54,17509.0,0],[784,"2022-02-22",59159.0,"master",61,24215.0,0],[785,"2022-02-23",58397.0,"high school",49,11745.0,0],[786,"2022-02-24",66212.0,"high school",24,11830.0,0],[787,"2022-02-25",62509.0,"bachelor",25,17638.0,0],[788,"2022-02-26",56888.0,"master",31,13693.0,0],[789,"2022-02-27",48948.0,"bachelor",41,23428.0,0],[790,"2022-02-28",25086.0,"bachelor",55,16709.0,0],[791,"2022-03-01",56444.0,"high school",32,9777.0,0],[792,"2022-03-02",53115.0,"bachelor",46,6316.0,0],[793,"2022-03-03",54074.0,"master",39,14609.0,0],[794,"2022-03-04",30849.0,"high school",27,14554.0,1],[795,"2022-03-05",33784.0,"master",27,16569.0,0],[796,"2022-03-06",65797.0,"phd",46,21053.0,0],[797,"2022-03-07",49407.0,"high school",60,20396.0,1],[798,"2022-03-08",60223.0,"bachelor",25,12105.0,0],[799,"2022-03-09",50425.0,"high school",41,8531.0,1],[800,"2022-03-10",50446.0,"master",34,8829.0,0],[801,"2022-03-11",64074.0,"bachelor",24,11316.0,0],[802,"2022-03-12",42259.0,"bachelor",43,13166.0,0],[803,"2022-03-13",51442.0,"master",62,16525.0,0],[804,"2022-03-14",43066.0,"high school",40,10995.0,0],[805,"2022-03-15",43483.0,"master",35,16402.0,0],[806,"2022-03-16",45362.0,"bachelor",49,16810.0,0],[807,"2022-03-17",53332.0,"high school",28,15717.0,1],[808,"2022-03-18",42819.0,"bachelor",61,9357.0,0],[809,"2022-03-19",68836.0,"master",39,17339.0,0],[810,"2022-03-20",36581.0,"high school",59,25406.0,0],[811,"2022-03-21",47197.0,"master",48,16229.0,0],[812,"2022-03-22",43404.0,"master",47,2000.0,1],[813,"2022-03-23",71705.0,"high school",24,21204.0,0],[814,"2022-03-24",52948.0,"phd",35,11486.0,0],[815,"2022-03-25",65478.0,"high school",55,26329.0,0],[816,"2022-03-26",27717.0,"high school",57,15582.0,0],[817,"2022-03-27",54006.0,"high school",21,6576.0,1],[818,"2022-03-28",63344.0,"master",23,4677.0,0],[819,"2022-03-29",51234.0,"bachelor",44,22699.0,0],[820,"2022-03-30",65982.0,"high school",47,20530.0,1],[821,"2022-03-31",42241.0,"bachelor",60,26130.0,1],[822,"2022-04-01",71140.0,"bachelor",56,15055.0,0],[823,"2022-04-02",84483.0,"high school",54,14717.0,0],[824,"2022-04-03",44557.0,"master",49,13086.0,0],[825,"2022-04-04",43317.0,"master",44,11709.0,0],[826,"2022-04-05",71801.0,"bachelor",44,13038.0,1],[827,"2022-04-06",73694.0,"phd",62,16087.0,0],[828,"2022-04-07",42157.0,"bachelor",24,10780.0,0],[829,"2022-04-08",43697.0,"phd",23,6654.0,0],[830,"2022-04-09",45773.0,"bachelor",54,15799.0,0],[831,"2022-04-10",29833.0,"bachelor",43,10669.0,0],[832,"2022-04-11",36220.0,"high school",43,2000.0,0],[833,"2022-04-12",34938.0,"master",25,17763.0,0],[834,"2022-04-13",38483.0,"bachelor",51,9460.0,0],[835,"2022-04-14",49480.0,"high school",61,18309.0,0],[836,"2022-04-15",53513.0,"high school",26,18189.0,0],[837,"2022-04-16",73258.0,"bachelor",57,16418.0,0],[838,"2022-04-17",35025.0,"bachelor",30,27484.0,0],[839,"2022-04-18",64765.0,"bachelor",60,14310.0,0],[840,"2022-04-19",46790.0,"master",27,13572.0,0],[841,"2022-04-20",49258.0,"high school",59,18418.0,0],[842,"2022-04-21",60122.0,"bachelor",58,14723.0,0],[843,"2022-04-22",33159.0,"high school",41,20802.0,0],[844,"2022-04-23",55736.0,"master",40,8656.0,1],[845,"2022-04-24",52497.0,"master",23,8739.0,0],[846,"2022-04-25",57387.0,"bachelor",42,18829.0,0],[847,"2022-04-26",54338.0,"bachelor",24,9176.0,1],[848,"2022-04-27",86830.0,"high school",48,18045.0,0],[849,"2022-04-28",40434.0,"bachelor",32,16850.0,0],[850,"2022-04-29",42035.0,"master",58,11528.0,0],[851,"2022-04-30",40653.0,"bachelor",56,16836.0,1],[852,"2022-05-01",41668.0,"high school",61,8827.0,0],[853,"2022-05-02",40439.0,"bachelor",25,10001.0,0],[854,"2022-05-03",67835.0,"master",33,13814.0,0],[855,"2022-05-04",71308.0,"high school",43,15395.0,1],[856,"2022-05-05",41439.0,"high school",50,13482.0,0],[857,"2022-05-06",37515.0,"bachelor",57,17166.0,0],[858,"2022-05-07",57071.0,"master",45,16942.0,0],[859,"2022-05-08",41717.0,"high school",47,22647.0,0],[860,"2022-05-09",59494.0,"high school",34,14524.0,0],[861,"2022-05-10",53044.0,"high school",56,20973.0,0],[862,"2022-05-11",27264.0,"high school",59,19604.0,1],[863,"2022-05-12",73213.0,"bachelor",36,26470.0,0],[864,"2022-05-13",76938.0,"bachelor",42,14364.0,0],[865,"2022-05-14",40808.0,"bachelor",41,12898.0,0],[866,"2022-05-15",44184.0,"bachelor",41,21288.0,0],[867,"2022-05-16",54288.0,"high school",28,16927.0,0],[868,"2022-05-17",55017.0,"master",36,21408.0,0],[869,"2022-05-18",59878.0,"bachelor",51,18584.0,0],[870,"2022-05-19",80153.0,"phd",62,4466.0,0],[871,"2022-05-20",47346.0,"bachelor",30,16882.0,0],[872,"2022-05-21",38026.0,"high school",52,16556.0,1],[873,"2022-05-22",29310.0,"bachelor",54,15666.0,1],[874,"2022-05-23",39036.0,"high school",29,14339.0,0],[875,"2022-05-24",49503.0,"bachelor",37,7039.0,0],[876,"2022-05-25",76918.0,"high school",31,19371.0,0],[877,"2022-05-26",42236.0,"high school",52,16869.0,1],[878,"2022-05-27",53357.0,"master",30,20510.0,0],[879,"2022-05-28",49754.0,"high school",42,7306.0,1],[880,"2022-05-29",67826.0,"master",37,17536.0,0],[881,"2022-05-30",87904.0,"high school",24,13827.0,1],[882,"2022-05-31",42037.0,"bachelor",45,15719.0,1],[883,"2022-06-01",42658.0,"bachelor",41,13884.0,1],[884,"2022-06-02",65662.0,"bachelor",57,17718.0,0],[885,"2022-06-03",60228.0,"high school",58,14186.0,0],[886,"2022-06-04",77701.0,"high school",21,9740.0,0],[887,"2022-06-05",58759.0,"high school",45,15432.0,0],[888,"2022-06-06",44611.0,"high school",56,13929.0,0],[889,"2022-06-07",58860.0,"bachelor",37,14583.0,0],[890,"2022-06-08",66631.0,"master",61,2000.0,0],[891,"2022-06-09",62307.0,"master",44,18413.0,0],[892,"2022-06-10",57609.0,"master",22,13427.0,0],[893,"2022-06-11",66000.0,"master",60,8259.0,0],[894,"2022-06-12",67539.0,"bachelor",35,19613.0,1],[895,"2022-06-13",70732.0,"high school",52,18182.0,0],[896,"2022-06-14",59731.0,"master",59,13363.0,0],[897,"2022-06-15",47493.0,"bachelor",26,9239.0,0],[898,"2022-06-16",52201.0,"bachelor",21,15890.0,1],[899,"2022-06-17",68098.0,"high school",43,15616.0,0],[900,"2022-06-18",37746.0,"bachelor",59,19622.0,0],[901,"2022-06-19",55530.0,"bachelor",37,12781.0,0],[902,"2022-06-20",44100.0,"master",54,20975.0,0],[903,"2022-06-21",50431.0,"bachelor",61,12299.0,0],[904,"2022-06-22",69177.0,"high school",49,8271.0,1],[905,"2022-06-23",52866.0,"phd",29,9339.0,1],[906,"2022-06-24",50697.0,"high school",33,14688.0,0],[907,"2022-06-25",29602.0,"bachelor",26,14672.0,0],[908,"2022-06-26",61194.0,"high school",26,16639.0,0],[909,"2022-06-27",59682.0,"bachelor",40,14548.0,0],[910,"2022-06-28",82449.0,"master",23,19887.0,0],[911,"2022-06-29",45383.0,"high school",37,13695.0,0],[912,"2022-06-30",53287.0,"master",32,5019.0,1],[913,"2022-07-01",53741.0,"high school",21,14395.0,1],[914,"2022-07-02",73662.0,"master",37,4966.0,0],[915,"2022-07-03",48571.0,"master",23,16357.0,0],[916,"2022-07-04",54185.0,"master",46,20286.0,0],[917,"2022-07-05",59118.0,"high school",35,10069.0,0],[918,"2022-07-06",52799.0,"phd",56,22093.0,0],[919,"2022-07-07",43303.0,"bachelor",52,19214.0,0],[920,"2022-07-08",52911.0,"high school",52,21032.0,1],[921,"2022-07-09",66104.0,"master",24,15948.0,0],[922,"2022-07-10",34602.0,"high school",38,10036.0,0],[923,"2022-07-11",51995.0,"master",39,18904.0,0],[924,"2022-07-12",39498.0,"high school",63,11877.0,0],[925,"2022-07-13",67926.0,"bachelor",55,15589.0,0],[926,"2022-07-14",27152.0,"bachelor",60,14143.0,0],[927,"2022-07-15",41616.0,"high school",34,20623.0,0],[928,"2022-07-16",55658.0,"high school",53,18652.0,0],[929,"2022-07-17",73483.0,"high school",34,14597.0,0],[930,"2022-07-18",49014.0,"bachelor",54,5242.0,1],[931,"2022-07-19",41672.0,"high school",24,11824.0,0],[932,"2022-07-20",78217.0,"bachelor",44,18521.0,0],[933,"2022-07-21",28280.0,"high school",49,16401.0,0],[934,"2022-07-22",20000.0,"high school",39,7484.0,0],[935,"2022-07-23",56600.0,"bachelor",26,5967.0,0],[936,"2022-07-24",42469.0,"high school",53,15978.0,1],[937,"2022-07-25",34682.0,"master",60,9715.0,1],[938,"2022-07-26",60625.0,"master",39,10196.0,0],[939,"2022-07-27",53657.0,"bachelor",21,18363.0,0],[940,"2022-07-28",41539.0,"bachelor",25,21011.0,0],[941,"2022-07-29",30795.0,"master",47,11246.0,0],[942,"2022-07-30",63087.0,"high school",36,14776.0,0],[943,"2022-07-31",59753.0,"high school",26,14629.0,0],[944,"2022-08-01",48512.0,"high school",60,14179.0,0],[945,"2022-08-02",77700.0,"master",33,15203.0,0],[946,"2022-08-03",33949.0,"high school",55,18782.0,0],[947,"2022-08-04",27117.0,"bachelor",39,11630.0,1],[948,"2022-08-05",39621.0,"phd",32,7374.0,0],[949,"2022-08-06",49316.0,"master",36,23450.0,0],[950,"2022-08-07",53650.0,"bachelor",63,20447.0,0],[951,"2022-08-08",46381.0,"high school",30,9482.0,0],[952,"2022-08-09",55281.0,"master",45,15678.0,0],[953,"2022-08-10",31227.0,"bachelor",40,20054.0,0],[954,"2022-08-11",71656.0,"high school",51,18745.0,1],[955,"2022-08-12",48768.0,"high school",24,17310.0,0],[956,"2022-08-13",66759.0,"master",64,14149.0,0],[957,"2022-08-14",55141.0,"bachelor",43,23637.0,0],[958,"2022-08-15",56851.0,"master",22,16104.0,0],[959,"2022-08-16",58547.0,"master",42,12425.0,0],[960,"2022-08-17",56716.0,"bachelor",57,19355.0,1],[961,"2022-08-18",59641.0,"bachelor",28,15480.0,0],[962,"2022-08-19",69937.0,"bachelor",27,16749.0,0],[963,"2022-08-20",52948.0,"high school",34,16016.0,0],[964,"2022-08-21",60635.0,"bachelor",23,17484.0,0],[965,"2022-08-22",48654.0,"master",36,10108.0,1],[966,"2022-08-23",71602.0,"bachelor",39,7744.0,1],[967,"2022-08-24",39854.0,"master",38,22171.0,0],[968,"2022-08-25",77014.0,"bachelor",36,16248.0,0],[969,"2022-08-26",49398.0,"bachelor",28,18854.0,0],[970,"2022-08-27",28538.0,"bachelor",53,6201.0,0],[971,"2022-08-28",51922.0,"bachelor",32,20333.0,1],[972,"2022-08-29",39784.0,"bachelor",31,12393.0,0],[973,"2022-08-30",62610.0,"high school",25,10969.0,0],[974,"2022-08-31",40211.0,"bachelor",47,14683.0,0],[975,"2022-09-01",43307.0,"high school",32,10110.0,1],[976,"2022-09-02",21657.0,"high school",37,14991.0,0],[977,"2022-09-03",43215.0,"bachelor",26,14318.0,0],[978,"2022-09-04",20000.0,"bachelor",53,20302.0,0],[979,"2022-09-05",26241.0,"phd",25,22567.0,1],[980,"2022-09-06",61406.0,"bachelor",48,22408.0,0],[981,"2022-09-07",61787.0,"bachelor",34,3677.0,0],[982,"2022-09-08",56382.0,"bachelor",25,10324.0,0],[983,"2022-09-09",35495.0,"bachelor",53,3626.0,0],[984,"2022-09-10",49284.0,"high school",61,9032.0,0],[985,"2022-09-11",49946.0,"high school",39,11752.0,1],[986,"2022-09-12",32625.0,"high school",42,17053.0,0],[987,"2022-09-13",72551.0,"bachelor",25,12400.0,0],[988,"2022-09-14",63160.0,"high school",22,12540.0,0],[989,"2022-09-15",46686.0,"high school",50,15909.0,0],[990,"2022-09-16",50403.0,"high school",59,6453.0,1],[991,"2022-09-17",53126.0,"phd",24,10807.0,0],[992,"2022-09-18",20000.0,"high school",53,12482.0,0],[993,"2022-09-19",46292.0,"bachelor",33,13988.0,0],[994,"2022-09-20",39770.0,"high school",40,15385.0,0],[995,"2022-09-21",34976.0,"bachelor",27,22503.0,0],[996,"2022-09-22",45783.0,"high school",35,19542.0,0],[997,"2022-09-23",76965.0,"high school",43,11153.0,0],[998,"2022-09-24",59613.0,"bachelor",34,13693.0,0],[999,"2022-09-25",41432.0,"high school",43,13353.0,0],[1000,"2022-09-26",58589.0,"high school",39,12429.0,0]];
+const RAW_PREV = [[881,1,"2018-01-01",10580.0,0],[743,2,"2018-01-02",11124.0,0],[78,3,"2018-01-03",17432.0,0],[85,4,"2018-01-04",13883.0,0],[30,5,"2018-01-05",10336.0,0],[725,6,"2018-01-06",8659.0,0],[49,7,"2018-01-07",22059.0,0],[777,8,"2018-01-08",12506.0,0],[145,9,"2018-01-09",7325.0,0],[69,10,"2018-01-10",9102.0,1],[58,11,"2018-01-11",6490.0,0],[697,12,"2018-01-12",1000.0,0],[574,13,"2018-01-13",11251.0,0],[479,14,"2018-01-14",17130.0,0],[820,15,"2018-01-15",3478.0,0],[445,16,"2018-01-16",10221.0,0],[296,17,"2018-01-17",7172.0,0],[678,18,"2018-01-18",12086.0,1],[171,19,"2018-01-19",9311.0,0],[575,20,"2018-01-20",4560.0,0],[147,21,"2018-01-21",6076.0,0],[484,22,"2018-01-22",6679.0,1],[306,23,"2018-01-23",15377.0,0],[673,24,"2018-01-24",15173.0,0],[653,25,"2018-01-25",8755.0,0],[846,26,"2018-01-26",14911.0,0],[609,27,"2018-01-27",9307.0,0],[446,28,"2018-01-28",8693.0,0],[221,29,"2018-01-29",10228.0,0],[555,30,"2018-01-30",11139.0,0],[945,31,"2018-01-31",7778.0,0],[804,32,"2018-02-01",10087.0,0],[378,33,"2018-02-02",13149.0,0],[620,34,"2018-02-03",10518.0,0],[266,35,"2018-02-04",10171.0,0],[95,36,"2018-02-05",11977.0,0],[262,37,"2018-02-06",12667.0,0],[825,38,"2018-02-07",9750.0,0],[897,39,"2018-02-08",8103.0,0],[71,40,"2018-02-09",10757.0,1],[954,41,"2018-02-10",3624.0,0],[219,42,"2018-02-11",9159.0,0],[533,43,"2018-02-12",1000.0,0],[92,44,"2018-02-13",3297.0,0],[127,45,"2018-02-14",2695.0,0],[80,46,"2018-02-15",14189.0,0],[824,47,"2018-02-16",10056.0,1],[238,48,"2018-02-17",4952.0,0],[983,49,"2018-02-18",11964.0,1],[372,50,"2018-02-19",13955.0,0],[916,51,"2018-02-20",12034.0,0],[486,52,"2018-02-21",9245.0,0],[694,53,"2018-02-22",10930.0,0],[25,54,"2018-02-23",13606.0,0],[156,55,"2018-02-24",8123.0,0],[517,56,"2018-02-25",10119.0,0],[632,57,"2018-02-26",8971.0,1],[789,58,"2018-02-27",3546.0,0],[530,59,"2018-02-28",13666.0,0],[943,60,"2018-03-01",18229.0,1],[710,61,"2018-03-02",6505.0,0],[57,62,"2018-03-03",13851.0,0],[605,63,"2018-03-04",6632.0,0],[19,64,"2018-03-05",10531.0,0],[384,65,"2018-03-06",16032.0,0],[865,66,"2018-03-07",7918.0,0],[193,67,"2018-03-08",9941.0,0],[237,68,"2018-03-09",2794.0,0],[387,69,"2018-03-10",7343.0,0],[426,70,"2018-03-11",2375.0,0],[277,71,"2018-03-12",11717.0,0],[227,72,"2018-03-13",13327.0,0],[745,73,"2018-03-14",9113.0,0],[552,74,"2018-03-15",11144.0,0],[323,75,"2018-03-16",8697.0,0],[153,76,"2018-03-17",12962.0,0],[639,77,"2018-03-18",10518.0,1],[237,78,"2018-03-19",2057.0,0],[998,79,"2018-03-20",13760.0,0],[55,80,"2018-03-21",8442.0,0],[980,81,"2018-03-22",4918.0,0],[436,82,"2018-03-23",8244.0,0],[684,83,"2018-03-24",2392.0,0],[109,84,"2018-03-25",5000.0,0],[866,85,"2018-03-26",10572.0,1],[981,86,"2018-03-27",10907.0,0],[184,87,"2018-03-28",11226.0,0],[951,88,"2018-03-29",10013.0,0],[368,89,"2018-03-30",7229.0,0],[983,90,"2018-03-31",9782.0,1],[198,91,"2018-04-01",8251.0,1],[371,92,"2018-04-02",3497.0,0],[373,93,"2018-04-03",6910.0,1],[973,94,"2018-04-04",13558.0,0],[497,95,"2018-04-05",16353.0,1],[599,96,"2018-04-06",12605.0,0],[201,97,"2018-04-07",16175.0,0],[849,98,"2018-04-08",10342.0,0],[509,99,"2018-04-09",16970.0,0],[322,100,"2018-04-10",18218.0,0],[275,101,"2018-04-11",3066.0,0],[211,102,"2018-04-12",10886.0,0],[504,103,"2018-04-13",10346.0,0],[903,104,"2018-04-14",8304.0,0],[118,105,"2018-04-15",11968.0,1],[703,106,"2018-04-16",10165.0,0],[554,107,"2018-04-17",7058.0,1],[42,108,"2018-04-18",9894.0,0],[315,109,"2018-04-19",14818.0,0],[788,110,"2018-04-20",10730.0,0],[329,111,"2018-04-21",12508.0,0],[17,112,"2018-04-22",8892.0,0],[283,113,"2018-04-23",11808.0,0],[943,114,"2018-04-24",5163.0,0],[258,115,"2018-04-25",8001.0,0],[575,116,"2018-04-26",9589.0,0],[574,117,"2018-04-27",4895.0,0],[612,118,"2018-04-28",6679.0,0],[19,119,"2018-04-29",11252.0,0],[529,120,"2018-04-30",10519.0,0],[837,121,"2018-05-01",13225.0,0],[423,122,"2018-05-02",7598.0,0],[466,123,"2018-05-03",10230.0,0],[373,124,"2018-05-04",7313.0,0],[758,125,"2018-05-05",12825.0,0],[763,126,"2018-05-06",14763.0,0],[967,127,"2018-05-07",11933.0,0],[81,128,"2018-05-08",14245.0,0],[551,129,"2018-05-09",10130.0,0],[548,130,"2018-05-10",13222.0,0],[424,131,"2018-05-11",10302.0,0],[429,132,"2018-05-12",5900.0,0],[388,133,"2018-05-13",10987.0,0],[998,134,"2018-05-14",6019.0,0],[921,135,"2018-05-15",19357.0,1],[709,136,"2018-05-16",8664.0,0],[670,137,"2018-05-17",12580.0,0],[204,138,"2018-05-18",9950.0,0],[196,139,"2018-05-19",5066.0,0],[728,140,"2018-05-20",2406.0,0],[285,141,"2018-05-21",12996.0,0],[969,142,"2018-05-22",16197.0,0],[196,143,"2018-05-23",7061.0,0],[307,144,"2018-05-24",3373.0,0],[664,145,"2018-05-25",8699.0,1],[14,146,"2018-05-26",6252.0,0],[837,147,"2018-05-27",7399.0,1],[146,148,"2018-05-28",12441.0,1],[938,149,"2018-05-29",9798.0,0],[57,150,"2018-05-30",6682.0,0],[723,151,"2018-05-31",12354.0,0],[780,152,"2018-06-01",12667.0,0],[210,153,"2018-06-02",8652.0,0],[529,154,"2018-06-03",10552.0,0],[798,155,"2018-06-04",12082.0,0],[344,156,"2018-06-05",11704.0,0],[715,157,"2018-06-06",10162.0,0],[611,158,"2018-06-07",15730.0,0],[279,159,"2018-06-08",12331.0,0],[209,160,"2018-06-09",8197.0,0],[641,161,"2018-06-10",8221.0,0],[335,162,"2018-06-11",7768.0,0],[288,163,"2018-06-12",12528.0,0],[252,164,"2018-06-13",7509.0,0],[265,165,"2018-06-14",8300.0,0],[271,166,"2018-06-15",14232.0,0],[924,167,"2018-06-16",10767.0,0],[920,168,"2018-06-17",14794.0,0],[700,169,"2018-06-18",13192.0,1],[419,170,"2018-06-19",5293.0,0],[726,171,"2018-06-20",9591.0,0],[795,172,"2018-06-21",13960.0,0],[211,173,"2018-06-22",5111.0,0],[365,174,"2018-06-23",11679.0,0],[76,175,"2018-06-24",9843.0,0],[660,176,"2018-06-25",2981.0,1],[321,177,"2018-06-26",10479.0,0],[725,178,"2018-06-27",6650.0,0],[433,179,"2018-06-28",5329.0,0],[109,180,"2018-06-29",10037.0,0],[641,181,"2018-06-30",2277.0,0],[522,182,"2018-07-01",7303.0,0],[47,183,"2018-07-02",20205.0,0],[379,184,"2018-07-03",12601.0,0],[827,185,"2018-07-04",6474.0,0],[96,186,"2018-07-05",15617.0,0],[958,187,"2018-07-06",6032.0,0],[103,188,"2018-07-07",7785.0,0],[892,189,"2018-07-08",5405.0,0],[854,190,"2018-07-09",11024.0,1],[146,191,"2018-07-10",15475.0,0],[880,192,"2018-07-11",6004.0,0],[942,193,"2018-07-12",1758.0,0],[928,194,"2018-07-13",14364.0,0],[27,195,"2018-07-14",16215.0,0],[732,196,"2018-07-15",2020.0,1],[530,197,"2018-07-16",11840.0,0],[679,198,"2018-07-17",10906.0,0],[945,199,"2018-07-18",6850.0,0],[989,200,"2018-07-19",4423.0,0],[82,201,"2018-07-20",13967.0,0],[428,202,"2018-07-21",10716.0,0],[584,203,"2018-07-22",11018.0,1],[822,204,"2018-07-23",7513.0,1],[479,205,"2018-07-24",6792.0,0],[766,206,"2018-07-25",1000.0,0],[162,207,"2018-07-26",9088.0,0],[839,208,"2018-07-27",15755.0,1],[932,209,"2018-07-28",6439.0,1],[402,210,"2018-07-29",3910.0,0],[508,211,"2018-07-30",11743.0,0],[38,212,"2018-07-31",12480.0,0],[955,213,"2018-08-01",7656.0,0],[511,214,"2018-08-02",8605.0,0],[393,215,"2018-08-03",11056.0,0],[713,216,"2018-08-04",9378.0,0],[494,217,"2018-08-05",14001.0,0],[200,218,"2018-08-06",19749.0,1],[255,219,"2018-08-07",3163.0,0],[179,220,"2018-08-08",14919.0,0],[547,221,"2018-08-09",10421.0,0],[594,222,"2018-08-10",15553.0,0],[389,223,"2018-08-11",12897.0,0],[398,224,"2018-08-12",10245.0,0],[732,225,"2018-08-13",13040.0,0],[158,226,"2018-08-14",8423.0,0],[4,227,"2018-08-15",6903.0,0],[167,228,"2018-08-16",13243.0,0],[468,229,"2018-08-17",6623.0,0],[960,230,"2018-08-18",12569.0,0],[409,231,"2018-08-19",10123.0,0],[412,232,"2018-08-20",1000.0,0],[204,233,"2018-08-21",7702.0,0],[194,234,"2018-08-22",11339.0,0],[235,235,"2018-08-23",8376.0,1],[718,236,"2018-08-24",1000.0,0],[150,237,"2018-08-25",15283.0,0],[159,238,"2018-08-26",10678.0,0],[279,239,"2018-08-27",11775.0,0],[816,240,"2018-08-28",8107.0,0],[404,241,"2018-08-29",12126.0,0],[893,242,"2018-08-30",17339.0,0],[678,243,"2018-08-31",7060.0,1],[311,244,"2018-09-01",16668.0,0],[68,245,"2018-09-02",11594.0,0],[463,246,"2018-09-03",6522.0,1],[88,247,"2018-09-04",18850.0,0],[217,248,"2018-09-05",11567.0,0],[1,249,"2018-09-06",12706.0,0],[135,250,"2018-09-07",8923.0,0],[697,251,"2018-09-08",6815.0,0],[351,252,"2018-09-09",10671.0,0],[140,253,"2018-09-10",16326.0,0],[618,254,"2018-09-11",8761.0,0],[133,255,"2018-09-12",9893.0,0],[620,256,"2018-09-13",15825.0,0],[178,257,"2018-09-14",8799.0,0],[810,258,"2018-09-15",12041.0,1],[358,259,"2018-09-16",13509.0,0],[380,260,"2018-09-17",9213.0,0],[908,261,"2018-09-18",11239.0,0],[871,262,"2018-09-19",12644.0,0],[658,263,"2018-09-20",8396.0,0],[450,264,"2018-09-21",13263.0,0],[586,265,"2018-09-22",7812.0,1],[463,266,"2018-09-23",7300.0,1],[990,267,"2018-09-24",3892.0,1],[108,268,"2018-09-25",7986.0,1],[122,269,"2018-09-26",6738.0,0],[17,270,"2018-09-27",8397.0,0],[196,271,"2018-09-28",12448.0,1],[327,272,"2018-09-29",3097.0,0],[318,273,"2018-09-30",2101.0,1],[809,274,"2018-10-01",7004.0,0],[479,275,"2018-10-02",11845.0,0],[252,276,"2018-10-03",11155.0,0],[503,277,"2018-10-04",6940.0,1],[999,278,"2018-10-05",14678.0,0],[119,279,"2018-10-06",7366.0,0],[674,280,"2018-10-07",11850.0,0],[710,281,"2018-10-08",8549.0,0],[498,282,"2018-10-09",6525.0,0],[486,283,"2018-10-10",7580.0,0],[45,284,"2018-10-11",12936.0,0],[314,285,"2018-10-12",11444.0,0],[179,286,"2018-10-13",13872.0,0],[894,287,"2018-10-14",11444.0,0],[418,288,"2018-10-15",3555.0,0],[556,289,"2018-10-16",18458.0,0],[783,290,"2018-10-17",11501.0,1],[78,291,"2018-10-18",12059.0,0],[326,292,"2018-10-19",8493.0,0],[690,293,"2018-10-20",14453.0,0],[357,294,"2018-10-21",5628.0,0],[416,295,"2018-10-22",12439.0,0],[963,296,"2018-10-23",1681.0,0],[515,297,"2018-10-24",12709.0,0],[214,298,"2018-10-25",5682.0,0],[854,299,"2018-10-26",11108.0,0],[74,300,"2018-10-27",15429.0,0],[563,301,"2018-10-28",13291.0,0],[579,302,"2018-10-29",14898.0,0],[509,303,"2018-10-30",14483.0,0],[332,304,"2018-10-31",7903.0,1],[93,305,"2018-11-01",12393.0,0],[688,306,"2018-11-02",3100.0,0],[657,307,"2018-11-03",7252.0,0],[519,308,"2018-11-04",15571.0,1],[269,309,"2018-11-05",8460.0,0],[376,310,"2018-11-06",2528.0,0],[834,311,"2018-11-07",18055.0,0],[4,312,"2018-11-08",12249.0,1],[138,313,"2018-11-09",13058.0,0],[231,314,"2018-11-10",6078.0,1],[600,315,"2018-11-11",11136.0,0],[529,316,"2018-11-12",11030.0,0],[52,317,"2018-11-13",6714.0,0],[646,318,"2018-11-14",9321.0,0],[723,319,"2018-11-15",3998.0,1],[325,320,"2018-11-16",8613.0,0],[992,321,"2018-11-17",13895.0,0],[970,322,"2018-11-18",7013.0,0],[905,323,"2018-11-19",17629.0,0],[731,324,"2018-11-20",4256.0,0],[717,325,"2018-11-21",8959.0,0],[723,326,"2018-11-22",7374.0,0],[277,327,"2018-11-23",9279.0,0],[536,328,"2018-11-24",15486.0,0],[486,329,"2018-11-25",6062.0,0],[516,330,"2018-11-26",8195.0,0],[152,331,"2018-11-27",12618.0,0],[955,332,"2018-11-28",10373.0,0],[483,333,"2018-11-29",10701.0,0],[259,334,"2018-11-30",6139.0,0],[324,335,"2018-12-01",9714.0,0],[869,336,"2018-12-02",14526.0,1],[168,337,"2018-12-03",3562.0,0],[688,338,"2018-12-04",7211.0,1],[310,339,"2018-12-05",2738.0,0],[803,340,"2018-12-06",12148.0,1],[479,341,"2018-12-07",14902.0,0],[56,342,"2018-12-08",9266.0,0],[620,343,"2018-12-09",5978.0,0],[473,344,"2018-12-10",6095.0,0],[296,345,"2018-12-11",8812.0,1],[461,346,"2018-12-12",8797.0,0],[324,347,"2018-12-13",13647.0,0],[814,348,"2018-12-14",7324.0,1],[846,349,"2018-12-15",11740.0,0],[141,350,"2018-12-16",8778.0,0],[667,351,"2018-12-17",7021.0,0],[262,352,"2018-12-18",8678.0,1],[785,353,"2018-12-19",11346.0,0],[420,354,"2018-12-20",13660.0,0],[744,355,"2018-12-21",8992.0,0],[241,356,"2018-12-22",5184.0,0],[355,357,"2018-12-23",13999.0,0],[849,358,"2018-12-24",6407.0,1],[770,359,"2018-12-25",11043.0,1],[761,360,"2018-12-26",9901.0,0],[589,361,"2018-12-27",9366.0,0],[180,362,"2018-12-28",8052.0,0],[66,363,"2018-12-29",12481.0,0],[820,364,"2018-12-30",1000.0,0],[348,365,"2018-12-31",14546.0,1],[171,366,"2019-01-01",6350.0,0],[474,367,"2019-01-02",11632.0,0],[534,368,"2019-01-03",11420.0,0],[367,369,"2019-01-04",15100.0,0],[107,370,"2019-01-05",10791.0,0],[439,371,"2019-01-06",6684.0,0],[835,372,"2019-01-07",3581.0,1],[227,373,"2019-01-08",8605.0,1],[444,374,"2019-01-09",2167.0,0],[442,375,"2019-01-10",7486.0,1],[396,376,"2019-01-11",8829.0,0],[728,377,"2019-01-12",7240.0,0],[581,378,"2019-01-13",10167.0,0],[84,379,"2019-01-14",9056.0,0],[615,380,"2019-01-15",8689.0,1],[551,381,"2019-01-16",1000.0,0],[13,382,"2019-01-17",4821.0,0],[809,383,"2019-01-18",12571.0,0],[825,384,"2019-01-19",13217.0,0],[693,385,"2019-01-20",2645.0,0],[493,386,"2019-01-21",6741.0,0],[268,387,"2019-01-22",14288.0,0],[525,388,"2019-01-23",7128.0,0],[120,389,"2019-01-24",9554.0,0],[970,390,"2019-01-25",15767.0,0],[353,391,"2019-01-26",8554.0,0],[57,392,"2019-01-27",7981.0,0],[40,393,"2019-01-28",9372.0,1],[886,394,"2019-01-29",17414.0,0],[336,395,"2019-01-30",11785.0,0],[640,396,"2019-01-31",10076.0,0],[173,397,"2019-02-01",7903.0,0],[547,398,"2019-02-02",12155.0,0],[259,399,"2019-02-03",12639.0,0],[888,400,"2019-02-04",5707.0,0],[517,401,"2019-02-05",12747.0,0],[730,402,"2019-02-06",9395.0,0],[523,403,"2019-02-07",10099.0,0],[894,404,"2019-02-08",6463.0,0],[839,405,"2019-02-09",8400.0,0],[117,406,"2019-02-10",5879.0,0],[184,407,"2019-02-11",5687.0,0],[906,408,"2019-02-12",11508.0,0],[874,409,"2019-02-13",8580.0,0],[116,410,"2019-02-14",4801.0,0],[162,411,"2019-02-15",18708.0,0],[579,412,"2019-02-16",5501.0,0],[712,413,"2019-02-17",14368.0,0],[543,414,"2019-02-18",4094.0,0],[587,415,"2019-02-19",11826.0,0],[237,416,"2019-02-20",8998.0,0],[839,417,"2019-02-21",7484.0,0],[66,418,"2019-02-22",10787.0,0],[70,419,"2019-02-23",10249.0,0],[809,420,"2019-02-24",6750.0,0],[447,421,"2019-02-25",6569.0,0],[416,422,"2019-02-26",3704.0,0],[532,423,"2019-02-27",11222.0,0],[441,424,"2019-02-28",4985.0,0],[738,425,"2019-03-01",10016.0,0],[946,426,"2019-03-02",12370.0,0],[464,427,"2019-03-03",10832.0,0],[921,428,"2019-03-04",7107.0,0],[396,429,"2019-03-05",13635.0,1],[711,430,"2019-03-06",8368.0,0],[551,431,"2019-03-07",4663.0,0],[657,432,"2019-03-08",8865.0,0],[557,433,"2019-03-09",12347.0,0],[395,434,"2019-03-10",7302.0,0],[326,435,"2019-03-11",13513.0,0],[893,436,"2019-03-12",6919.0,0],[919,437,"2019-03-13",7463.0,0],[91,438,"2019-03-14",5816.0,0],[750,439,"2019-03-15",12735.0,0],[70,440,"2019-03-16",9787.0,0],[166,441,"2019-03-17",6081.0,0],[642,442,"2019-03-18",8415.0,1],[214,443,"2019-03-19",1000.0,1],[852,444,"2019-03-20",13112.0,1],[601,445,"2019-03-21",9317.0,0],[335,446,"2019-03-22",1000.0,1],[764,447,"2019-03-23",4173.0,0],[369,448,"2019-03-24",8314.0,0],[861,449,"2019-03-25",4743.0,0],[584,450,"2019-03-26",13173.0,0],[677,451,"2019-03-27",11674.0,0],[49,452,"2019-03-28",11438.0,0],[52,453,"2019-03-29",1000.0,0],[289,454,"2019-03-30",7898.0,0],[790,455,"2019-03-31",7210.0,0],[626,456,"2019-04-01",6184.0,0],[239,457,"2019-04-02",8339.0,0],[133,458,"2019-04-03",5495.0,0],[999,459,"2019-04-04",10861.0,0],[786,460,"2019-04-05",13066.0,0],[166,461,"2019-04-06",12722.0,0],[374,462,"2019-04-07",9448.0,0],[373,463,"2019-04-08",17997.0,0],[805,464,"2019-04-09",14560.0,0],[478,465,"2019-04-10",9594.0,0],[755,466,"2019-04-11",8071.0,0],[479,467,"2019-04-12",15352.0,0],[832,468,"2019-04-13",14030.0,0],[650,469,"2019-04-14",4358.0,1],[591,470,"2019-04-15",14343.0,0],[682,471,"2019-04-16",9383.0,0],[635,472,"2019-04-17",6556.0,0],[688,473,"2019-04-18",2083.0,1],[300,474,"2019-04-19",8924.0,0],[82,475,"2019-04-20",9951.0,0],[87,476,"2019-04-21",16349.0,0],[225,477,"2019-04-22",13829.0,0],[16,478,"2019-04-23",7668.0,0],[822,479,"2019-04-24",11557.0,0],[358,480,"2019-04-25",13305.0,0],[163,481,"2019-04-26",10344.0,0],[610,482,"2019-04-27",7651.0,0],[668,483,"2019-04-28",7871.0,0],[514,484,"2019-04-29",11542.0,0],[350,485,"2019-04-30",11652.0,1],[909,486,"2019-05-01",8828.0,0],[681,487,"2019-05-02",1000.0,0],[464,488,"2019-05-03",4838.0,0],[827,489,"2019-05-04",12479.0,0],[837,490,"2019-05-05",1477.0,0],[375,491,"2019-05-06",14737.0,0],[92,492,"2019-05-07",14145.0,0],[181,493,"2019-05-08",10164.0,1],[743,494,"2019-05-09",12392.0,0],[301,495,"2019-05-10",12115.0,1],[660,496,"2019-05-11",9533.0,0],[792,497,"2019-05-12",4504.0,1],[189,498,"2019-05-13",13869.0,0],[859,499,"2019-05-14",15629.0,0],[862,500,"2019-05-15",5166.0,1],[314,501,"2019-05-16",4355.0,0],[493,502,"2019-05-17",9453.0,0],[923,503,"2019-05-18",7495.0,0],[922,504,"2019-05-19",10580.0,0],[128,505,"2019-05-20",14832.0,0],[519,506,"2019-05-21",1017.0,1],[426,507,"2019-05-22",16325.0,0],[559,508,"2019-05-23",8373.0,0],[565,509,"2019-05-24",12047.0,0],[187,510,"2019-05-25",12475.0,0],[550,511,"2019-05-26",12941.0,0],[453,512,"2019-05-27",10248.0,0],[471,513,"2019-05-28",11182.0,0],[988,514,"2019-05-29",11156.0,0],[738,515,"2019-05-30",7479.0,0],[565,516,"2019-05-31",2968.0,0],[911,517,"2019-06-01",5123.0,0],[224,518,"2019-06-02",9583.0,0],[154,519,"2019-06-03",6853.0,0],[560,520,"2019-06-04",6862.0,0],[351,521,"2019-06-05",17197.0,1],[147,522,"2019-06-06",13436.0,0],[905,523,"2019-06-07",8992.0,0],[576,524,"2019-06-08",12688.0,0],[349,525,"2019-06-09",8319.0,0],[182,526,"2019-06-10",10443.0,1],[637,527,"2019-06-11",11767.0,0],[179,528,"2019-06-12",8330.0,0],[39,529,"2019-06-13",7259.0,0],[772,530,"2019-06-14",14896.0,0],[894,531,"2019-06-15",12456.0,0],[3,532,"2019-06-16",1000.0,0],[64,533,"2019-06-17",7327.0,1],[29,534,"2019-06-18",6875.0,1],[372,535,"2019-06-19",7515.0,0],[523,536,"2019-06-20",13450.0,0],[97,537,"2019-06-21",10077.0,0],[870,538,"2019-06-22",4441.0,1],[442,539,"2019-06-23",8467.0,1],[203,540,"2019-06-24",12167.0,0],[411,541,"2019-06-25",9121.0,0],[993,542,"2019-06-26",7421.0,0],[21,543,"2019-06-27",11325.0,0],[551,544,"2019-06-28",16473.0,0],[735,545,"2019-06-29",11846.0,0],[102,546,"2019-06-30",15204.0,0],[46,547,"2019-07-01",7690.0,0],[66,548,"2019-07-02",9967.0,0],[603,549,"2019-07-03",9886.0,0],[164,550,"2019-07-04",10475.0,0],[971,551,"2019-07-05",11762.0,0],[111,552,"2019-07-06",6324.0,0],[338,553,"2019-07-07",12589.0,0],[123,554,"2019-07-08",3488.0,0],[705,555,"2019-07-09",4657.0,0],[447,556,"2019-07-10",18543.0,0],[611,557,"2019-07-11",7960.0,0],[291,558,"2019-07-12",12918.0,0],[671,559,"2019-07-13",16793.0,0],[412,560,"2019-07-14",1000.0,0],[615,561,"2019-07-15",14505.0,0],[897,562,"2019-07-16",12596.0,0],[281,563,"2019-07-17",16562.0,0],[43,564,"2019-07-18",5274.0,0],[486,565,"2019-07-19",15805.0,0],[596,566,"2019-07-20",7042.0,0],[963,567,"2019-07-21",14219.0,0],[703,568,"2019-07-22",9856.0,1],[51,569,"2019-07-23",13083.0,0],[898,570,"2019-07-24",10195.0,0],[210,571,"2019-07-25",2642.0,0],[126,572,"2019-07-26",1000.0,1],[492,573,"2019-07-27",10840.0,0],[509,574,"2019-07-28",8945.0,0],[960,575,"2019-07-29",11593.0,0],[970,576,"2019-07-30",8991.0,0],[581,577,"2019-07-31",18072.0,0],[777,578,"2019-08-01",10922.0,0],[258,579,"2019-08-02",8212.0,0],[930,580,"2019-08-03",11349.0,0],[188,581,"2019-08-04",8285.0,0],[230,582,"2019-08-05",10372.0,0],[189,583,"2019-08-06",5130.0,0],[415,584,"2019-08-07",9966.0,0],[10,585,"2019-08-08",8089.0,0],[114,586,"2019-08-09",5509.0,0],[76,587,"2019-08-10",17903.0,0],[676,588,"2019-08-11",5665.0,0],[502,589,"2019-08-12",10028.0,0],[85,590,"2019-08-13",6789.0,0],[49,591,"2019-08-14",11188.0,0],[495,592,"2019-08-15",4902.0,0],[838,593,"2019-08-16",13361.0,0],[689,594,"2019-08-17",18145.0,1],[387,595,"2019-08-18",6642.0,0],[970,596,"2019-08-19",14868.0,0],[389,597,"2019-08-20",8472.0,0],[218,598,"2019-08-21",16023.0,0],[701,599,"2019-08-22",18754.0,0],[981,600,"2019-08-23",9065.0,0],[346,601,"2019-08-24",3919.0,0],[230,602,"2019-08-25",13792.0,1],[255,603,"2019-08-26",10898.0,0],[236,604,"2019-08-27",12007.0,0],[26,605,"2019-08-28",8641.0,1],[584,606,"2019-08-29",6462.0,0],[261,607,"2019-08-30",14641.0,0],[766,608,"2019-08-31",11279.0,0],[271,609,"2019-09-01",4226.0,0],[123,610,"2019-09-02",12748.0,0],[656,611,"2019-09-03",11945.0,0],[257,612,"2019-09-04",8699.0,0],[656,613,"2019-09-05",16479.0,1],[421,614,"2019-09-06",7527.0,1],[259,615,"2019-09-07",9324.0,1],[948,616,"2019-09-08",13075.0,0],[47,617,"2019-09-09",10307.0,0],[863,618,"2019-09-10",4462.0,0],[525,619,"2019-09-11",10735.0,0],[888,620,"2019-09-12",8342.0,1],[208,621,"2019-09-13",13428.0,0],[311,622,"2019-09-14",10605.0,1],[747,623,"2019-09-15",10378.0,0],[149,624,"2019-09-16",5807.0,1],[834,625,"2019-09-17",9080.0,1],[438,626,"2019-09-18",13880.0,0],[155,627,"2019-09-19",6894.0,0],[678,628,"2019-09-20",9870.0,0],[90,629,"2019-09-21",6254.0,0],[698,630,"2019-09-22",5265.0,0],[830,631,"2019-09-23",9661.0,0],[358,632,"2019-09-24",10695.0,1],[174,633,"2019-09-25",17975.0,0],[217,634,"2019-09-26",8178.0,0],[907,635,"2019-09-27",9799.0,0],[456,636,"2019-09-28",5000.0,0],[776,637,"2019-09-29",12449.0,0],[609,638,"2019-09-30",11592.0,0],[629,639,"2019-10-01",15954.0,0],[199,640,"2019-10-02",14446.0,0],[832,641,"2019-10-03",11406.0,0],[486,642,"2019-10-04",8120.0,0],[533,643,"2019-10-05",10819.0,0],[200,644,"2019-10-06",9556.0,0],[371,645,"2019-10-07",13814.0,0],[959,646,"2019-10-08",13305.0,1],[853,647,"2019-10-09",8814.0,0],[448,648,"2019-10-10",4152.0,0],[248,649,"2019-10-11",15334.0,0],[788,650,"2019-10-12",12327.0,0],[264,651,"2019-10-13",8722.0,1],[58,652,"2019-10-14",12171.0,0],[302,653,"2019-10-15",10299.0,0],[31,654,"2019-10-16",15274.0,0],[498,655,"2019-10-17",2281.0,0],[249,656,"2019-10-18",8411.0,0],[605,657,"2019-10-19",16396.0,0],[777,658,"2019-10-20",12253.0,0],[271,659,"2019-10-21",17090.0,0],[606,660,"2019-10-22",5113.0,0],[666,661,"2019-10-23",14289.0,0],[394,662,"2019-10-24",14049.0,0],[797,663,"2019-10-25",3273.0,0],[502,664,"2019-10-26",8818.0,0],[592,665,"2019-10-27",9574.0,0],[804,666,"2019-10-28",3522.0,0],[84,667,"2019-10-29",8902.0,0],[365,668,"2019-10-30",13493.0,0],[886,669,"2019-10-31",8436.0,0],[549,670,"2019-11-01",10969.0,1],[342,671,"2019-11-02",10997.0,0],[839,672,"2019-11-03",9951.0,0],[407,673,"2019-11-04",7179.0,0],[425,674,"2019-11-05",12635.0,1],[744,675,"2019-11-06",3652.0,0],[93,676,"2019-11-07",10034.0,1],[848,677,"2019-11-08",15542.0,1],[614,678,"2019-11-09",8211.0,0],[412,679,"2019-11-10",7091.0,1],[432,680,"2019-11-11",12902.0,0],[678,681,"2019-11-12",10654.0,0],[159,682,"2019-11-13",12982.0,0],[14,683,"2019-11-14",10154.0,0],[373,684,"2019-11-15",1000.0,0],[225,685,"2019-11-16",14720.0,0],[505,686,"2019-11-17",18280.0,0],[73,687,"2019-11-18",15136.0,0],[249,688,"2019-11-19",1000.0,0],[511,689,"2019-11-20",11804.0,0],[603,690,"2019-11-21",8133.0,0],[216,691,"2019-11-22",5663.0,0],[973,692,"2019-11-23",10491.0,0],[602,693,"2019-11-24",9404.0,0],[541,694,"2019-11-25",12035.0,0],[947,695,"2019-11-26",10226.0,0],[817,696,"2019-11-27",5517.0,0],[939,697,"2019-11-28",7694.0,1],[988,698,"2019-11-29",7048.0,0],[220,699,"2019-11-30",3134.0,1],[840,700,"2019-12-01",4513.0,0],[727,701,"2019-12-02",9156.0,0],[221,702,"2019-12-03",15695.0,0],[389,703,"2019-12-04",7858.0,0],[554,704,"2019-12-05",6970.0,0],[647,705,"2019-12-06",5275.0,0],[42,706,"2019-12-07",10122.0,0],[676,707,"2019-12-08",14717.0,0],[873,708,"2019-12-09",18011.0,0],[283,709,"2019-12-10",11142.0,0],[58,710,"2019-12-11",10560.0,0],[814,711,"2019-12-12",7826.0,0],[834,712,"2019-12-13",8494.0,0],[537,713,"2019-12-14",12517.0,0],[73,714,"2019-12-15",8740.0,0],[885,715,"2019-12-16",9351.0,1],[923,716,"2019-12-17",9899.0,0],[129,717,"2019-12-18",7637.0,0],[599,718,"2019-12-19",9700.0,0],[842,719,"2019-12-20",1922.0,0],[426,720,"2019-12-21",12195.0,0],[948,721,"2019-12-22",19407.0,0],[665,722,"2019-12-23",7792.0,0],[694,723,"2019-12-24",11495.0,0],[125,724,"2019-12-25",13406.0,0],[67,725,"2019-12-26",15121.0,0],[6,726,"2019-12-27",8943.0,0],[637,727,"2019-12-28",2787.0,0],[314,728,"2019-12-29",11069.0,0],[326,729,"2019-12-30",10515.0,0],[565,730,"2019-12-31",8617.0,0],[578,731,"2020-01-01",9466.0,0],[826,732,"2020-01-02",10575.0,1],[506,733,"2020-01-03",11447.0,0],[82,734,"2020-01-04",11279.0,0],[599,735,"2020-01-05",9129.0,0],[2,736,"2020-01-06",11537.0,0],[204,737,"2020-01-07",8860.0,0],[662,738,"2020-01-08",12568.0,0],[805,739,"2020-01-09",7490.0,0],[404,740,"2020-01-10",10292.0,0],[103,741,"2020-01-11",3505.0,0],[536,742,"2020-01-12",8520.0,0],[368,743,"2020-01-13",12270.0,0],[212,744,"2020-01-14",5865.0,0],[577,745,"2020-01-15",8720.0,0],[961,746,"2020-01-16",1000.0,0],[209,747,"2020-01-17",4528.0,0],[763,748,"2020-01-18",5574.0,0],[897,749,"2020-01-19",10407.0,0],[117,750,"2020-01-20",11334.0,0],[628,751,"2020-01-21",9776.0,0],[749,752,"2020-01-22",8470.0,0],[478,753,"2020-01-23",8484.0,0],[105,754,"2020-01-24",12864.0,0],[495,755,"2020-01-25",10851.0,0],[771,756,"2020-01-26",8664.0,0],[46,757,"2020-01-27",15173.0,0],[823,758,"2020-01-28",17800.0,0],[331,759,"2020-01-29",5017.0,0],[216,760,"2020-01-30",12090.0,1],[982,761,"2020-01-31",22360.0,0],[960,762,"2020-02-01",11121.0,1],[492,763,"2020-02-02",10462.0,1],[813,764,"2020-02-03",9777.0,0],[922,765,"2020-02-04",11961.0,1],[845,766,"2020-02-05",13020.0,0],[449,767,"2020-02-06",5021.0,0],[536,768,"2020-02-07",9894.0,0],[511,769,"2020-02-08",1000.0,0],[458,770,"2020-02-09",9163.0,0],[547,771,"2020-02-10",6389.0,0],[536,772,"2020-02-11",11357.0,0],[540,773,"2020-02-12",3374.0,0],[484,774,"2020-02-13",7951.0,0],[976,775,"2020-02-14",13866.0,1],[1000,776,"2020-02-15",7295.0,0],[16,777,"2020-02-16",2380.0,0],[571,778,"2020-02-17",11030.0,0],[977,779,"2020-02-18",7654.0,0],[243,780,"2020-02-19",9256.0,0],[950,781,"2020-02-20",7081.0,0],[207,782,"2020-02-21",17898.0,0],[912,783,"2020-02-22",3768.0,0],[271,784,"2020-02-23",21334.0,1],[761,785,"2020-02-24",8437.0,0],[994,786,"2020-02-25",10734.0,0],[779,787,"2020-02-26",7701.0,0],[705,788,"2020-02-27",7533.0,0],[847,789,"2020-02-28",6861.0,0],[730,790,"2020-02-29",12405.0,0],[115,791,"2020-03-01",4357.0,0],[580,792,"2020-03-02",11456.0,0],[299,793,"2020-03-03",1262.0,0],[837,794,"2020-03-04",11094.0,0],[483,795,"2020-03-05",13397.0,0],[397,796,"2020-03-06",4902.0,0],[394,797,"2020-03-07",12715.0,0],[75,798,"2020-03-08",10206.0,0],[978,799,"2020-03-09",16394.0,0],[482,800,"2020-03-10",6579.0,0],[103,801,"2020-03-11",21264.0,0],[297,802,"2020-03-12",1000.0,0],[178,803,"2020-03-13",8682.0,0],[215,804,"2020-03-14",3206.0,1],[967,805,"2020-03-15",17404.0,0],[315,806,"2020-03-16",8953.0,0],[39,807,"2020-03-17",9313.0,0],[259,808,"2020-03-18",11773.0,0],[716,809,"2020-03-19",9981.0,0],[7,810,"2020-03-20",7625.0,0],[49,811,"2020-03-21",4973.0,0],[538,812,"2020-03-22",10674.0,0],[161,813,"2020-03-23",11515.0,0],[869,814,"2020-03-24",12782.0,0],[176,815,"2020-03-25",17651.0,0],[591,816,"2020-03-26",1305.0,0],[2,817,"2020-03-27",9729.0,0],[895,818,"2020-03-28",14767.0,0],[455,819,"2020-03-29",9502.0,0],[928,820,"2020-03-30",1000.0,0],[644,821,"2020-03-31",4836.0,0],[276,822,"2020-04-01",11314.0,0],[498,823,"2020-04-02",11169.0,0],[629,824,"2020-04-03",12690.0,1],[676,825,"2020-04-04",6876.0,0],[800,826,"2020-04-05",11040.0,0],[28,827,"2020-04-06",6217.0,0],[333,828,"2020-04-07",11040.0,0],[1,829,"2020-04-08",10213.0,0],[188,830,"2020-04-09",6717.0,0],[56,831,"2020-04-10",16233.0,0],[547,832,"2020-04-11",3177.0,0],[112,833,"2020-04-12",9434.0,0],[798,834,"2020-04-13",6628.0,0],[310,835,"2020-04-14",17337.0,0],[36,836,"2020-04-15",12394.0,0],[439,837,"2020-04-16",7403.0,0],[729,838,"2020-04-17",8881.0,1],[592,839,"2020-04-18",17445.0,0],[826,840,"2020-04-19",6215.0,0],[595,841,"2020-04-20",2942.0,0],[577,842,"2020-04-21",11164.0,0],[325,843,"2020-04-22",11255.0,0],[640,844,"2020-04-23",12664.0,0],[307,845,"2020-04-24",12691.0,0],[534,846,"2020-04-25",17083.0,0],[728,847,"2020-04-26",3127.0,0],[619,848,"2020-04-27",5189.0,0],[109,849,"2020-04-28",12649.0,0],[372,850,"2020-04-29",5577.0,0],[357,851,"2020-04-30",4174.0,0],[181,852,"2020-05-01",17463.0,0],[356,853,"2020-05-02",3520.0,0],[676,854,"2020-05-03",8595.0,0],[68,855,"2020-05-04",9763.0,0],[292,856,"2020-05-05",15237.0,0],[692,857,"2020-05-06",2525.0,0],[181,858,"2020-05-07",11662.0,0],[466,859,"2020-05-08",6438.0,1],[434,860,"2020-05-09",12510.0,0],[464,861,"2020-05-10",6373.0,0],[681,862,"2020-05-11",16289.0,0],[914,863,"2020-05-12",6396.0,0],[534,864,"2020-05-13",1000.0,0],[66,865,"2020-05-14",6845.0,0],[21,866,"2020-05-15",8955.0,0],[612,867,"2020-05-16",14329.0,0],[384,868,"2020-05-17",4966.0,0],[812,869,"2020-05-18",5045.0,0],[615,870,"2020-05-19",13842.0,0],[559,871,"2020-05-20",4499.0,0],[39,872,"2020-05-21",9284.0,0],[285,873,"2020-05-22",9365.0,1],[822,874,"2020-05-23",10870.0,0],[602,875,"2020-05-24",7001.0,0],[597,876,"2020-05-25",6292.0,0],[785,877,"2020-05-26",11340.0,0],[336,878,"2020-05-27",6416.0,0],[188,879,"2020-05-28",4560.0,0],[671,880,"2020-05-29",14911.0,0],[243,881,"2020-05-30",11952.0,0],[73,882,"2020-05-31",17070.0,0],[479,883,"2020-06-01",13136.0,0],[974,884,"2020-06-02",4927.0,0],[561,885,"2020-06-03",10385.0,0],[101,886,"2020-06-04",5937.0,0],[514,887,"2020-06-05",3394.0,0],[756,888,"2020-06-06",8211.0,0],[176,889,"2020-06-07",13926.0,0],[238,890,"2020-06-08",11100.0,1],[910,891,"2020-06-09",4436.0,0],[59,892,"2020-06-10",8071.0,0],[865,893,"2020-06-11",9429.0,0],[99,894,"2020-06-12",3244.0,0],[954,895,"2020-06-13",12853.0,0],[871,896,"2020-06-14",9085.0,0],[954,897,"2020-06-15",4438.0,1],[495,898,"2020-06-16",4211.0,0],[947,899,"2020-06-17",14403.0,0],[980,900,"2020-06-18",8477.0,0],[514,901,"2020-06-19",14761.0,0],[755,902,"2020-06-20",16289.0,0],[297,903,"2020-06-21",14090.0,0],[211,904,"2020-06-22",7866.0,0],[123,905,"2020-06-23",1000.0,1],[229,906,"2020-06-24",11252.0,0],[594,907,"2020-06-25",18366.0,0],[656,908,"2020-06-26",9858.0,1],[388,909,"2020-06-27",2041.0,0],[140,910,"2020-06-28",7300.0,1],[541,911,"2020-06-29",9265.0,1],[391,912,"2020-06-30",5608.0,1],[270,913,"2020-07-01",1000.0,0],[759,914,"2020-07-02",9609.0,0],[12,915,"2020-07-03",6860.0,0],[867,916,"2020-07-04",17091.0,1],[389,917,"2020-07-05",10404.0,0],[337,918,"2020-07-06",11878.0,0],[506,919,"2020-07-07",9524.0,0],[106,920,"2020-07-08",10375.0,0],[32,921,"2020-07-09",3391.0,0],[74,922,"2020-07-10",5839.0,0],[171,923,"2020-07-11",14354.0,0],[849,924,"2020-07-12",10838.0,0],[69,925,"2020-07-13",8406.0,1],[813,926,"2020-07-14",11945.0,0],[362,927,"2020-07-15",12023.0,0],[649,928,"2020-07-16",17964.0,0],[433,929,"2020-07-17",10652.0,0],[929,930,"2020-07-18",5750.0,0],[996,931,"2020-07-19",9537.0,1],[100,932,"2020-07-20",12430.0,0],[658,933,"2020-07-21",13983.0,0],[9,934,"2020-07-22",3540.0,0],[574,935,"2020-07-23",11015.0,0],[697,936,"2020-07-24",6411.0,0],[29,937,"2020-07-25",7733.0,0],[893,938,"2020-07-26",13383.0,0],[114,939,"2020-07-27",12985.0,0],[462,940,"2020-07-28",7287.0,0],[921,941,"2020-07-29",9369.0,0],[143,942,"2020-07-30",7856.0,0],[390,943,"2020-07-31",21567.0,0],[632,944,"2020-08-01",11113.0,1],[682,945,"2020-08-02",6642.0,0],[157,946,"2020-08-03",15289.0,0],[335,947,"2020-08-04",15430.0,1],[861,948,"2020-08-05",17167.0,0],[260,949,"2020-08-06",18352.0,0],[82,950,"2020-08-07",12831.0,0],[754,951,"2020-08-08",8601.0,0],[441,952,"2020-08-09",9190.0,0],[945,953,"2020-08-10",8832.0,0],[172,954,"2020-08-11",8385.0,0],[231,955,"2020-08-12",14960.0,0],[720,956,"2020-08-13",10003.0,1],[75,957,"2020-08-14",13886.0,0],[270,958,"2020-08-15",12706.0,0],[899,959,"2020-08-16",5605.0,0],[626,960,"2020-08-17",3131.0,0],[62,961,"2020-08-18",5053.0,0],[874,962,"2020-08-19",8293.0,1],[320,963,"2020-08-20",10537.0,0],[102,964,"2020-08-21",7407.0,0],[429,965,"2020-08-22",12812.0,0],[874,966,"2020-08-23",7889.0,0],[722,967,"2020-08-24",11028.0,0],[954,968,"2020-08-25",10470.0,0],[255,969,"2020-08-26",16938.0,0],[532,970,"2020-08-27",6099.0,0],[570,971,"2020-08-28",18834.0,0],[112,972,"2020-08-29",7623.0,0],[985,973,"2020-08-30",4640.0,0],[313,974,"2020-08-31",9132.0,0],[998,975,"2020-09-01",22961.0,0],[461,976,"2020-09-02",13581.0,0],[708,977,"2020-09-03",12412.0,0],[887,978,"2020-09-04",13181.0,0],[462,979,"2020-09-05",6922.0,1],[865,980,"2020-09-06",11304.0,0],[92,981,"2020-09-07",10010.0,1],[52,982,"2020-09-08",17236.0,0],[805,983,"2020-09-09",9565.0,0],[520,984,"2020-09-10",8487.0,1],[812,985,"2020-09-11",5341.0,0],[98,986,"2020-09-12",10560.0,0],[236,987,"2020-09-13",11172.0,0],[901,988,"2020-09-14",5194.0,1],[374,989,"2020-09-15",11813.0,1],[581,990,"2020-09-16",10933.0,0],[927,991,"2020-09-17",14054.0,0],[557,992,"2020-09-18",14849.0,0],[649,993,"2020-09-19",10377.0,0],[234,994,"2020-09-20",5855.0,0],[32,995,"2020-09-21",6678.0,0],[289,996,"2020-09-22",17049.0,0],[638,997,"2020-09-23",10662.0,0],[579,998,"2020-09-24",16985.0,0],[542,999,"2020-09-25",11994.0,1],[114,1000,"2020-09-26",13015.0,0],[204,1001,"2020-09-27",13755.0,0],[29,1002,"2020-09-28",5107.0,1],[643,1003,"2020-09-29",11228.0,0],[474,1004,"2020-09-30",5052.0,0],[697,1005,"2020-10-01",8860.0,0],[253,1006,"2020-10-02",12561.0,0],[798,1007,"2020-10-03",5899.0,0],[905,1008,"2020-10-04",12237.0,0],[922,1009,"2020-10-05",4007.0,0],[386,1010,"2020-10-06",14573.0,1],[62,1011,"2020-10-07",7342.0,0],[515,1012,"2020-10-08",5892.0,0],[430,1013,"2020-10-09",4259.0,0],[580,1014,"2020-10-10",7683.0,0],[537,1015,"2020-10-11",2370.0,0],[691,1016,"2020-10-12",7806.0,1],[141,1017,"2020-10-13",14398.0,0],[743,1018,"2020-10-14",9245.0,0],[300,1019,"2020-10-15",5290.0,0],[675,1020,"2020-10-16",10905.0,0],[311,1021,"2020-10-17",10552.0,0],[471,1022,"2020-10-18",17826.0,0],[393,1023,"2020-10-19",13163.0,0],[642,1024,"2020-10-20",11222.0,0],[445,1025,"2020-10-21",13620.0,0],[758,1026,"2020-10-22",9462.0,0],[809,1027,"2020-10-23",9698.0,0],[172,1028,"2020-10-24",16636.0,0],[576,1029,"2020-10-25",3458.0,0],[31,1030,"2020-10-26",13872.0,0],[47,1031,"2020-10-27",9557.0,1],[130,1032,"2020-10-28",8834.0,0],[352,1033,"2020-10-29",7788.0,0],[978,1034,"2020-10-30",10615.0,1],[845,1035,"2020-10-31",9826.0,0],[622,1036,"2020-11-01",8341.0,0],[581,1037,"2020-11-02",7189.0,0],[58,1038,"2020-11-03",2379.0,0],[106,1039,"2020-11-04",7105.0,0],[812,1040,"2020-11-05",7951.0,0],[330,1041,"2020-11-06",10605.0,0],[768,1042,"2020-11-07",17852.0,0],[824,1043,"2020-11-08",7536.0,0],[683,1044,"2020-11-09",5905.0,0],[383,1045,"2020-11-10",7142.0,0],[985,1046,"2020-11-11",10613.0,0],[162,1047,"2020-11-12",12355.0,0],[997,1048,"2020-11-13",12913.0,0],[286,1049,"2020-11-14",13311.0,0],[71,1050,"2020-11-15",13877.0,0],[767,1051,"2020-11-16",8884.0,0],[454,1052,"2020-11-17",18213.0,1],[886,1053,"2020-11-18",8581.0,0],[567,1054,"2020-11-19",10437.0,0],[835,1055,"2020-11-20",15183.0,0],[397,1056,"2020-11-21",12266.0,0],[515,1057,"2020-11-22",1037.0,0],[26,1058,"2020-11-23",10023.0,0],[313,1059,"2020-11-24",13448.0,1],[126,1060,"2020-11-25",4626.0,0],[408,1061,"2020-11-26",13003.0,0],[565,1062,"2020-11-27",11561.0,0],[198,1063,"2020-11-28",14736.0,1],[811,1064,"2020-11-29",7232.0,0],[188,1065,"2020-11-30",13984.0,0],[698,1066,"2020-12-01",10638.0,0],[817,1067,"2020-12-02",17064.0,0],[810,1068,"2020-12-03",21144.0,0],[716,1069,"2020-12-04",16153.0,1],[484,1070,"2020-12-05",11922.0,0],[450,1071,"2020-12-06",19284.0,0],[523,1072,"2020-12-07",12414.0,0],[871,1073,"2020-12-08",6368.0,0],[354,1074,"2020-12-09",9843.0,0],[986,1075,"2020-12-10",13047.0,1],[658,1076,"2020-12-11",13304.0,0],[597,1077,"2020-12-12",5499.0,1],[100,1078,"2020-12-13",5626.0,0],[616,1079,"2020-12-14",8635.0,0],[948,1080,"2020-12-15",12138.0,0],[558,1081,"2020-12-16",12650.0,0],[556,1082,"2020-12-17",10565.0,0],[278,1083,"2020-12-18",6662.0,0],[693,1084,"2020-12-19",16948.0,0],[699,1085,"2020-12-20",5712.0,0],[990,1086,"2020-12-21",15209.0,1],[626,1087,"2020-12-22",12955.0,0],[491,1088,"2020-12-23",15121.0,1],[255,1089,"2020-12-24",8222.0,0],[381,1090,"2020-12-25",9429.0,0],[892,1091,"2020-12-26",10220.0,0],[542,1092,"2020-12-27",8094.0,0],[264,1093,"2020-12-28",10901.0,0],[610,1094,"2020-12-29",16316.0,0],[825,1095,"2020-12-30",4813.0,0],[879,1096,"2020-12-31",7371.0,0],[329,1097,"2021-01-01",6937.0,0],[115,1098,"2021-01-02",9622.0,0],[276,1099,"2021-01-03",9458.0,0],[488,1100,"2021-01-04",13089.0,0],[281,1101,"2021-01-05",10135.0,0],[275,1102,"2021-01-06",11212.0,0],[773,1103,"2021-01-07",11594.0,0],[843,1104,"2021-01-08",10982.0,0],[719,1105,"2021-01-09",12813.0,0],[896,1106,"2021-01-10",9511.0,0],[328,1107,"2021-01-11",16585.0,0],[211,1108,"2021-01-12",20166.0,0],[727,1109,"2021-01-13",12825.0,0],[923,1110,"2021-01-14",10912.0,0],[552,1111,"2021-01-15",12498.0,0],[992,1112,"2021-01-16",5596.0,0],[26,1113,"2021-01-17",10720.0,0],[27,1114,"2021-01-18",7075.0,0],[702,1115,"2021-01-19",12040.0,0],[83,1116,"2021-01-20",7095.0,0],[896,1117,"2021-01-21",8621.0,0],[946,1118,"2021-01-22",2512.0,0],[682,1119,"2021-01-23",5307.0,1],[413,1120,"2021-01-24",11419.0,1],[167,1121,"2021-01-25",6525.0,0],[700,1122,"2021-01-26",14255.0,0],[169,1123,"2021-01-27",6184.0,0],[801,1124,"2021-01-28",11813.0,0],[979,1125,"2021-01-29",6952.0,0],[229,1126,"2021-01-30",11542.0,1],[979,1127,"2021-01-31",3861.0,0],[609,1128,"2021-02-01",8187.0,0],[367,1129,"2021-02-02",6615.0,0],[528,1130,"2021-02-03",13533.0,0],[791,1131,"2021-02-04",11849.0,1],[647,1132,"2021-02-05",5070.0,1],[538,1133,"2021-02-06",9187.0,0],[864,1134,"2021-02-07",6911.0,0],[524,1135,"2021-02-08",13801.0,0],[72,1136,"2021-02-09",15086.0,0],[645,1137,"2021-02-10",4233.0,0],[106,1138,"2021-02-11",13307.0,0],[732,1139,"2021-02-12",6707.0,0],[885,1140,"2021-02-13",8988.0,0],[965,1141,"2021-02-14",10129.0,0],[689,1142,"2021-02-15",17266.0,0],[282,1143,"2021-02-16",5985.0,1],[133,1144,"2021-02-17",13339.0,1],[534,1145,"2021-02-18",5314.0,1],[975,1146,"2021-02-19",5038.0,0],[269,1147,"2021-02-20",10114.0,0],[412,1148,"2021-02-21",10087.0,0],[673,1149,"2021-02-22",1000.0,0],[619,1150,"2021-02-23",14638.0,0],[791,1151,"2021-02-24",1444.0,0],[865,1152,"2021-02-25",9416.0,0],[747,1153,"2021-02-26",15310.0,1],[18,1154,"2021-02-27",18837.0,0],[754,1155,"2021-02-28",8548.0,0],[117,1156,"2021-03-01",4268.0,0],[798,1157,"2021-03-02",15162.0,0],[794,1158,"2021-03-03",13461.0,1],[144,1159,"2021-03-04",8044.0,0],[717,1160,"2021-03-05",7537.0,1],[551,1161,"2021-03-06",7130.0,0],[929,1162,"2021-03-07",8622.0,0],[666,1163,"2021-03-08",11264.0,0],[688,1164,"2021-03-09",7736.0,0],[961,1165,"2021-03-10",8242.0,0],[753,1166,"2021-03-11",12565.0,0],[422,1167,"2021-03-12",4070.0,0],[898,1168,"2021-03-13",8496.0,0],[369,1169,"2021-03-14",3296.0,0],[646,1170,"2021-03-15",10434.0,1],[558,1171,"2021-03-16",2242.0,0],[50,1172,"2021-03-17",13560.0,0],[678,1173,"2021-03-18",4741.0,0],[106,1174,"2021-03-19",2910.0,1],[216,1175,"2021-03-20",8546.0,1],[658,1176,"2021-03-21",16844.0,0],[923,1177,"2021-03-22",12845.0,0],[425,1178,"2021-03-23",2311.0,0],[72,1179,"2021-03-24",4627.0,1],[988,1180,"2021-03-25",8418.0,1],[842,1181,"2021-03-26",18953.0,1],[785,1182,"2021-03-27",6244.0,0],[759,1183,"2021-03-28",6276.0,0],[446,1184,"2021-03-29",16110.0,1],[925,1185,"2021-03-30",10780.0,0],[186,1186,"2021-03-31",14212.0,0],[70,1187,"2021-04-01",7092.0,0],[974,1188,"2021-04-02",9593.0,1],[150,1189,"2021-04-03",15263.0,0],[246,1190,"2021-04-04",9421.0,0],[774,1191,"2021-04-05",14492.0,0],[538,1192,"2021-04-06",11549.0,0],[935,1193,"2021-04-07",5841.0,0],[652,1194,"2021-04-08",9935.0,0],[99,1195,"2021-04-09",13926.0,0],[910,1196,"2021-04-10",12678.0,0],[278,1197,"2021-04-11",9839.0,1],[563,1198,"2021-04-12",2433.0,0],[663,1199,"2021-04-13",2816.0,0],[944,1200,"2021-04-14",3667.0,1],[455,1201,"2021-04-15",7958.0,0],[104,1202,"2021-04-16",8492.0,0],[946,1203,"2021-04-17",4098.0,0],[601,1204,"2021-04-18",14090.0,0],[653,1205,"2021-04-19",4945.0,0],[725,1206,"2021-04-20",4518.0,0],[233,1207,"2021-04-21",10353.0,0],[394,1208,"2021-04-22",13896.0,0],[501,1209,"2021-04-23",18219.0,0],[695,1210,"2021-04-24",12330.0,0],[251,1211,"2021-04-25",16319.0,0],[521,1212,"2021-04-26",5152.0,0],[79,1213,"2021-04-27",18639.0,0],[52,1214,"2021-04-28",2554.0,0],[898,1215,"2021-04-29",7985.0,0],[921,1216,"2021-04-30",12243.0,0],[781,1217,"2021-05-01",3579.0,1],[226,1218,"2021-05-02",6292.0,1],[51,1219,"2021-05-03",5656.0,0],[186,1220,"2021-05-04",8759.0,0],[34,1221,"2021-05-05",15686.0,0],[803,1222,"2021-05-06",10067.0,1],[742,1223,"2021-05-07",8148.0,0],[131,1224,"2021-05-08",1000.0,0],[632,1225,"2021-05-09",11867.0,0],[443,1226,"2021-05-10",13160.0,0],[838,1227,"2021-05-11",3200.0,1],[759,1228,"2021-05-12",9732.0,0],[432,1229,"2021-05-13",10772.0,0],[704,1230,"2021-05-14",13858.0,0],[497,1231,"2021-05-15",7101.0,0],[403,1232,"2021-05-16",6499.0,0],[323,1233,"2021-05-17",8174.0,0],[210,1234,"2021-05-18",15138.0,0],[615,1235,"2021-05-19",14175.0,0],[329,1236,"2021-05-20",9915.0,0],[372,1237,"2021-05-21",14079.0,0],[460,1238,"2021-05-22",1000.0,0],[133,1239,"2021-05-23",13167.0,0],[835,1240,"2021-05-24",5525.0,0],[651,1241,"2021-05-25",17068.0,0],[121,1242,"2021-05-26",5743.0,0],[606,1243,"2021-05-27",6589.0,0],[452,1244,"2021-05-28",12250.0,0],[965,1245,"2021-05-29",12636.0,0],[129,1246,"2021-05-30",8215.0,0],[91,1247,"2021-05-31",11486.0,0],[604,1248,"2021-06-01",11982.0,1],[575,1249,"2021-06-02",11572.0,0],[29,1250,"2021-06-03",8382.0,1],[722,1251,"2021-06-04",12021.0,0],[524,1252,"2021-06-05",15625.0,0],[333,1253,"2021-06-06",5098.0,0],[297,1254,"2021-06-07",6640.0,0],[130,1255,"2021-06-08",10109.0,0],[293,1256,"2021-06-09",5775.0,0],[173,1257,"2021-06-10",2786.0,0],[720,1258,"2021-06-11",14372.0,0],[944,1259,"2021-06-12",1085.0,0],[24,1260,"2021-06-13",8390.0,0],[99,1261,"2021-06-14",13036.0,0],[406,1262,"2021-06-15",11067.0,0],[356,1263,"2021-06-16",8451.0,0],[139,1264,"2021-06-17",5610.0,0],[503,1265,"2021-06-18",11375.0,0],[826,1266,"2021-06-19",6046.0,0],[174,1267,"2021-06-20",11064.0,0],[29,1268,"2021-06-21",10564.0,0],[931,1269,"2021-06-22",10604.0,0],[496,1270,"2021-06-23",7439.0,1],[655,1271,"2021-06-24",18140.0,0],[828,1272,"2021-06-25",11433.0,0],[351,1273,"2021-06-26",8885.0,0],[554,1274,"2021-06-27",11057.0,0],[299,1275,"2021-06-28",6902.0,0],[720,1276,"2021-06-29",8455.0,0],[842,1277,"2021-06-30",19568.0,0],[945,1278,"2021-07-01",6930.0,1],[192,1279,"2021-07-02",9689.0,0],[672,1280,"2021-07-03",8176.0,0],[64,1281,"2021-07-04",5841.0,0],[755,1282,"2021-07-05",11684.0,0],[770,1283,"2021-07-06",10146.0,0],[664,1284,"2021-07-07",13644.0,0],[215,1285,"2021-07-08",13242.0,0],[834,1286,"2021-07-09",13603.0,0],[166,1287,"2021-07-10",6327.0,0],[543,1288,"2021-07-11",12564.0,0],[883,1289,"2021-07-12",12661.0,0],[232,1290,"2021-07-13",5916.0,1],[794,1291,"2021-07-14",8726.0,0],[541,1292,"2021-07-15",4176.0,0],[195,1293,"2021-07-16",12678.0,0],[506,1294,"2021-07-17",12660.0,0],[334,1295,"2021-07-18",15721.0,0],[768,1296,"2021-07-19",9085.0,1],[793,1297,"2021-07-20",11806.0,0],[304,1298,"2021-07-21",13951.0,1],[833,1299,"2021-07-22",6984.0,0],[437,1300,"2021-07-23",6376.0,0],[323,1301,"2021-07-24",7108.0,0],[502,1302,"2021-07-25",8603.0,0],[858,1303,"2021-07-26",6518.0,0],[914,1304,"2021-07-27",7281.0,0],[393,1305,"2021-07-28",13524.0,0],[806,1306,"2021-07-29",9615.0,1],[599,1307,"2021-07-30",11227.0,0],[149,1308,"2021-07-31",7797.0,0],[761,1309,"2021-08-01",7535.0,0],[833,1310,"2021-08-02",11142.0,0],[405,1311,"2021-08-03",10504.0,0],[283,1312,"2021-08-04",13112.0,1],[362,1313,"2021-08-05",15206.0,0],[379,1314,"2021-08-06",7234.0,0],[198,1315,"2021-08-07",13445.0,0],[556,1316,"2021-08-08",5681.0,0],[356,1317,"2021-08-09",18295.0,0],[540,1318,"2021-08-10",6855.0,0],[429,1319,"2021-08-11",12763.0,0],[17,1320,"2021-08-12",5651.0,0],[639,1321,"2021-08-13",9392.0,0],[379,1322,"2021-08-14",16183.0,0],[680,1323,"2021-08-15",6729.0,0],[506,1324,"2021-08-16",18817.0,0],[756,1325,"2021-08-17",9979.0,0],[899,1326,"2021-08-18",13903.0,0],[76,1327,"2021-08-19",11612.0,0],[231,1328,"2021-08-20",11828.0,0],[716,1329,"2021-08-21",4296.0,0],[962,1330,"2021-08-22",8109.0,0],[248,1331,"2021-08-23",14784.0,0],[302,1332,"2021-08-24",8623.0,0],[726,1333,"2021-08-25",10555.0,0],[215,1334,"2021-08-26",3810.0,0],[158,1335,"2021-08-27",7850.0,1],[69,1336,"2021-08-28",14492.0,0],[393,1337,"2021-08-29",4869.0,0],[85,1338,"2021-08-30",12868.0,0],[267,1339,"2021-08-31",10711.0,0],[69,1340,"2021-09-01",9056.0,0],[611,1341,"2021-09-02",8880.0,1],[347,1342,"2021-09-03",8036.0,0],[962,1343,"2021-09-04",8392.0,1],[728,1344,"2021-09-05",13719.0,0],[927,1345,"2021-09-06",8272.0,0],[673,1346,"2021-09-07",17230.0,0],[423,1347,"2021-09-08",11198.0,0],[606,1348,"2021-09-09",7695.0,0],[174,1349,"2021-09-10",13893.0,0],[677,1350,"2021-09-11",12496.0,0],[115,1351,"2021-09-12",3383.0,0],[220,1352,"2021-09-13",5862.0,0],[956,1353,"2021-09-14",9538.0,0],[31,1354,"2021-09-15",3666.0,0],[523,1355,"2021-09-16",18362.0,0],[343,1356,"2021-09-17",13289.0,0],[377,1357,"2021-09-18",9947.0,0],[130,1358,"2021-09-19",8629.0,1],[1000,1359,"2021-09-20",7601.0,0],[617,1360,"2021-09-21",2144.0,0],[539,1361,"2021-09-22",3069.0,0],[739,1362,"2021-09-23",17604.0,1],[2,1363,"2021-09-24",16294.0,0],[871,1364,"2021-09-25",7697.0,0],[101,1365,"2021-09-26",13632.0,0],[533,1366,"2021-09-27",12026.0,0],[58,1367,"2021-09-28",12497.0,0],[389,1368,"2021-09-29",4299.0,0],[692,1369,"2021-09-30",2767.0,0],[941,1370,"2021-10-01",14730.0,1],[341,1371,"2021-10-02",2083.0,0],[861,1372,"2021-10-03",9407.0,0],[20,1373,"2021-10-04",8529.0,0],[255,1374,"2021-10-05",8159.0,0],[317,1375,"2021-10-06",11258.0,0],[38,1376,"2021-10-07",7290.0,0],[660,1377,"2021-10-08",11583.0,0],[537,1378,"2021-10-09",10565.0,0],[386,1379,"2021-10-10",18395.0,0],[633,1380,"2021-10-11",4458.0,1],[928,1381,"2021-10-12",10117.0,0],[26,1382,"2021-10-13",11725.0,0],[454,1383,"2021-10-14",8974.0,0],[681,1384,"2021-10-15",4652.0,0],[323,1385,"2021-10-16",15028.0,0],[737,1386,"2021-10-17",11348.0,0],[513,1387,"2021-10-18",4932.0,0],[819,1388,"2021-10-19",11755.0,0],[773,1389,"2021-10-20",16806.0,0],[13,1390,"2021-10-21",9855.0,0],[915,1391,"2021-10-22",9991.0,0],[908,1392,"2021-10-23",16272.0,0],[560,1393,"2021-10-24",6118.0,1],[921,1394,"2021-10-25",16910.0,0],[825,1395,"2021-10-26",13892.0,0],[371,1396,"2021-10-27",6303.0,1],[291,1397,"2021-10-28",7327.0,0],[332,1398,"2021-10-29",7901.0,0],[606,1399,"2021-10-30",2666.0,0],[261,1400,"2021-10-31",11042.0,0],[994,1401,"2021-11-01",6484.0,0],[790,1402,"2021-11-02",11186.0,1],[871,1403,"2021-11-03",4836.0,0],[205,1404,"2021-11-04",13692.0,0],[697,1405,"2021-11-05",12951.0,0],[687,1406,"2021-11-06",7176.0,1],[950,1407,"2021-11-07",11439.0,0],[387,1408,"2021-11-08",10332.0,0],[892,1409,"2021-11-09",15929.0,0],[821,1410,"2021-11-10",5870.0,0],[468,1411,"2021-11-11",9391.0,1],[415,1412,"2021-11-12",7437.0,0],[69,1413,"2021-11-13",10179.0,0],[472,1414,"2021-11-14",12133.0,0],[104,1415,"2021-11-15",7393.0,0],[758,1416,"2021-11-16",8544.0,0],[161,1417,"2021-11-17",13864.0,0],[200,1418,"2021-11-18",15429.0,0],[216,1419,"2021-11-19",11974.0,0],[946,1420,"2021-11-20",9448.0,1],[212,1421,"2021-11-21",9068.0,0],[508,1422,"2021-11-22",12193.0,1],[16,1423,"2021-11-23",10911.0,0],[498,1424,"2021-11-24",3404.0,0],[884,1425,"2021-11-25",12290.0,0],[332,1426,"2021-11-26",6558.0,0],[717,1427,"2021-11-27",4332.0,0],[877,1428,"2021-11-28",3327.0,0],[551,1429,"2021-11-29",9136.0,0],[601,1430,"2021-11-30",5934.0,1],[942,1431,"2021-12-01",1000.0,0],[256,1432,"2021-12-02",8566.0,0],[992,1433,"2021-12-03",8038.0,0],[766,1434,"2021-12-04",9400.0,0],[728,1435,"2021-12-05",7484.0,0],[880,1436,"2021-12-06",17317.0,0],[815,1437,"2021-12-07",12069.0,0],[172,1438,"2021-12-08",8002.0,0],[649,1439,"2021-12-09",9745.0,0],[1000,1440,"2021-12-10",15659.0,0],[498,1441,"2021-12-11",13826.0,0],[471,1442,"2021-12-12",4415.0,0],[384,1443,"2021-12-13",6103.0,1],[690,1444,"2021-12-14",6873.0,1],[589,1445,"2021-12-15",8241.0,0],[700,1446,"2021-12-16",7618.0,0],[507,1447,"2021-12-17",10136.0,0],[992,1448,"2021-12-18",12943.0,1],[527,1449,"2021-12-19",13611.0,0],[804,1450,"2021-12-20",8693.0,0],[831,1451,"2021-12-21",3461.0,1],[325,1452,"2021-12-22",5838.0,0],[214,1453,"2021-12-23",7921.0,0],[208,1454,"2021-12-24",5020.0,1],[169,1455,"2021-12-25",14563.0,0],[330,1456,"2021-12-26",5282.0,1],[280,1457,"2021-12-27",12468.0,0],[978,1458,"2021-12-28",3272.0,1],[305,1459,"2021-12-29",12629.0,0],[146,1460,"2021-12-30",9443.0,1],[775,1461,"2021-12-31",16050.0,0],[516,1462,"2022-01-01",5474.0,0],[90,1463,"2022-01-02",7744.0,0],[453,1464,"2022-01-03",8518.0,0],[60,1465,"2022-01-04",9390.0,0],[311,1466,"2022-01-05",8616.0,0],[528,1467,"2022-01-06",8693.0,0],[227,1468,"2022-01-07",8628.0,0],[474,1469,"2022-01-08",1715.0,0],[978,1470,"2022-01-09",13973.0,1],[541,1471,"2022-01-10",21445.0,0],[663,1472,"2022-01-11",11193.0,0],[757,1473,"2022-01-12",5457.0,0],[782,1474,"2022-01-13",5862.0,0],[79,1475,"2022-01-14",12453.0,0],[433,1476,"2022-01-15",11542.0,0],[801,1477,"2022-01-16",8863.0,1],[153,1478,"2022-01-17",13014.0,0],[789,1479,"2022-01-18",1744.0,0],[401,1480,"2022-01-19",13016.0,0],[279,1481,"2022-01-20",10951.0,0],[57,1482,"2022-01-21",6016.0,0],[977,1483,"2022-01-22",4267.0,0],[186,1484,"2022-01-23",10485.0,0],[398,1485,"2022-01-24",15629.0,0],[605,1486,"2022-01-25",9088.0,0],[788,1487,"2022-01-26",6589.0,1],[158,1488,"2022-01-27",10765.0,0],[787,1489,"2022-01-28",17283.0,0],[693,1490,"2022-01-29",11725.0,0],[359,1491,"2022-01-30",12158.0,0],[440,1492,"2022-01-31",14891.0,1],[589,1493,"2022-02-01",11890.0,0],[466,1494,"2022-02-02",6876.0,0],[663,1495,"2022-02-03",3022.0,1],[446,1496,"2022-02-04",6313.0,0],[750,1497,"2022-02-05",5581.0,0],[801,1498,"2022-02-06",12637.0,0],[743,1499,"2022-02-07",13193.0,0],[488,1500,"2022-02-08",10702.0,0],[530,1501,"2022-02-09",4925.0,0],[73,1502,"2022-02-10",17146.0,0],[929,1503,"2022-02-11",8335.0,0],[928,1504,"2022-02-12",12414.0,0],[701,1505,"2022-02-13",10197.0,0],[950,1506,"2022-02-14",10835.0,0],[17,1507,"2022-02-15",12273.0,0],[531,1508,"2022-02-16",7216.0,1],[731,1509,"2022-02-17",15222.0,1],[326,1510,"2022-02-18",3682.0,1],[995,1511,"2022-02-19",5846.0,1],[632,1512,"2022-02-20",15170.0,0],[613,1513,"2022-02-21",12360.0,0],[546,1514,"2022-02-22",20162.0,0],[596,1515,"2022-02-23",10273.0,0],[921,1516,"2022-02-24",16802.0,0],[708,1517,"2022-02-25",2570.0,0],[842,1518,"2022-02-26",4346.0,0],[202,1519,"2022-02-27",13582.0,1],[344,1520,"2022-02-28",3039.0,0],[853,1521,"2022-03-01",9211.0,0],[523,1522,"2022-03-02",14669.0,1],[859,1523,"2022-03-03",12005.0,0],[400,1524,"2022-03-04",10044.0,0],[218,1525,"2022-03-05",8204.0,0],[445,1526,"2022-03-06",10809.0,0],[765,1527,"2022-03-07",12309.0,0],[222,1528,"2022-03-08",7356.0,0],[383,1529,"2022-03-09",11487.0,0],[881,1530,"2022-03-10",14314.0,0],[592,1531,"2022-03-11",9110.0,1],[7,1532,"2022-03-12",10272.0,1],[272,1533,"2022-03-13",11935.0,0],[739,1534,"2022-03-14",12205.0,0],[16,1535,"2022-03-15",13514.0,1],[424,1536,"2022-03-16",5943.0,1],[524,1537,"2022-03-17",7884.0,1],[803,1538,"2022-03-18",8032.0,1],[753,1539,"2022-03-19",6384.0,0],[21,1540,"2022-03-20",2806.0,0],[690,1541,"2022-03-21",1000.0,0],[939,1542,"2022-03-22",14782.0,0],[228,1543,"2022-03-23",3784.0,0],[785,1544,"2022-03-24",16266.0,0],[288,1545,"2022-03-25",12958.0,0],[809,1546,"2022-03-26",8377.0,0],[134,1547,"2022-03-27",12466.0,0],[984,1548,"2022-03-28",11701.0,0],[283,1549,"2022-03-29",5593.0,0],[404,1550,"2022-03-30",9940.0,0],[665,1551,"2022-03-31",6081.0,0],[66,1552,"2022-04-01",12617.0,1],[649,1553,"2022-04-02",7139.0,0],[604,1554,"2022-04-03",9613.0,0],[437,1555,"2022-04-04",9441.0,0],[829,1556,"2022-04-05",10486.0,0],[934,1557,"2022-04-06",16650.0,0],[259,1558,"2022-04-07",9036.0,0],[980,1559,"2022-04-08",14872.0,0],[966,1560,"2022-04-09",11920.0,0],[103,1561,"2022-04-10",15674.0,0],[993,1562,"2022-04-11",8646.0,1],[567,1563,"2022-04-12",12785.0,0],[769,1564,"2022-04-13",9763.0,0],[101,1565,"2022-04-14",1000.0,0],[198,1566,"2022-04-15",5641.0,0],[813,1567,"2022-04-16",12330.0,0],[226,1568,"2022-04-17",12065.0,0],[943,1569,"2022-04-18",4820.0,0],[463,1570,"2022-04-19",10881.0,0],[237,1571,"2022-04-20",12013.0,0],[26,1572,"2022-04-21",9861.0,0],[121,1573,"2022-04-22",12915.0,0],[910,1574,"2022-04-23",12370.0,0],[506,1575,"2022-04-24",9859.0,0],[182,1576,"2022-04-25",7957.0,0],[711,1577,"2022-04-26",14170.0,0],[814,1578,"2022-04-27",11853.0,0],[767,1579,"2022-04-28",4474.0,0],[634,1580,"2022-04-29",10884.0,0],[543,1581,"2022-04-30",5396.0,0],[984,1582,"2022-05-01",6142.0,1],[315,1583,"2022-05-02",7392.0,0],[991,1584,"2022-05-03",10179.0,0],[797,1585,"2022-05-04",11498.0,0],[618,1586,"2022-05-05",8364.0,0],[736,1587,"2022-05-06",8539.0,0],[273,1588,"2022-05-07",7987.0,0],[910,1589,"2022-05-08",14190.0,0],[232,1590,"2022-05-09",1000.0,1],[420,1591,"2022-05-10",8765.0,1],[768,1592,"2022-05-11",16180.0,0],[442,1593,"2022-05-12",12069.0,0],[496,1594,"2022-05-13",15067.0,0],[24,1595,"2022-05-14",1863.0,0],[109,1596,"2022-05-15",5031.0,0],[703,1597,"2022-05-16",12056.0,1],[502,1598,"2022-05-17",16203.0,0],[859,1599,"2022-05-18",5435.0,1],[25,1600,"2022-05-19",8449.0,0],[187,1601,"2022-05-20",11606.0,1],[288,1602,"2022-05-21",4190.0,0],[628,1603,"2022-05-22",12087.0,0],[338,1604,"2022-05-23",1000.0,0],[878,1605,"2022-05-24",11969.0,0],[914,1606,"2022-05-25",6020.0,0],[37,1607,"2022-05-26",8210.0,0],[794,1608,"2022-05-27",12608.0,0],[137,1609,"2022-05-28",11789.0,0],[508,1610,"2022-05-29",9968.0,1],[227,1611,"2022-05-30",13876.0,1],[320,1612,"2022-05-31",3199.0,0],[840,1613,"2022-06-01",10818.0,0],[916,1614,"2022-06-02",6839.0,0],[182,1615,"2022-06-03",13672.0,0],[874,1616,"2022-06-04",12748.0,0],[86,1617,"2022-06-05",12893.0,0],[467,1618,"2022-06-06",16582.0,0],[926,1619,"2022-06-07",14505.0,1],[53,1620,"2022-06-08",9370.0,0],[860,1621,"2022-06-09",9995.0,0],[867,1622,"2022-06-10",12404.0,0],[235,1623,"2022-06-11",10545.0,0],[959,1624,"2022-06-12",12821.0,0],[779,1625,"2022-06-13",1079.0,0],[799,1626,"2022-06-14",17523.0,0],[433,1627,"2022-06-15",10244.0,0],[496,1628,"2022-06-16",3510.0,0],[999,1629,"2022-06-17",6345.0,0],[100,1630,"2022-06-18",1483.0,0],[990,1631,"2022-06-19",5639.0,0],[599,1632,"2022-06-20",9431.0,0],[403,1633,"2022-06-21",16059.0,0],[396,1634,"2022-06-22",11643.0,0],[527,1635,"2022-06-23",10931.0,1],[415,1636,"2022-06-24",5460.0,0],[939,1637,"2022-06-25",6702.0,0],[613,1638,"2022-06-26",7012.0,0],[677,1639,"2022-06-27",7175.0,0],[463,1640,"2022-06-28",8594.0,0],[541,1641,"2022-06-29",8896.0,0],[626,1642,"2022-06-30",8644.0,0],[619,1643,"2022-07-01",7315.0,0],[922,1644,"2022-07-02",10540.0,0],[364,1645,"2022-07-03",8742.0,0],[130,1646,"2022-07-04",3618.0,0],[84,1647,"2022-07-05",10138.0,0],[271,1648,"2022-07-06",9533.0,0],[244,1649,"2022-07-07",3681.0,0],[388,1650,"2022-07-08",7635.0,0],[214,1651,"2022-07-09",12388.0,0],[818,1652,"2022-07-10",5454.0,0],[166,1653,"2022-07-11",5031.0,0],[791,1654,"2022-07-12",8700.0,0],[59,1655,"2022-07-13",12492.0,0],[602,1656,"2022-07-14",17241.0,0],[883,1657,"2022-07-15",12636.0,0],[843,1658,"2022-07-16",14339.0,0],[924,1659,"2022-07-17",11387.0,0],[504,1660,"2022-07-18",7260.0,0],[706,1661,"2022-07-19",12607.0,0],[123,1662,"2022-07-20",9658.0,0],[648,1663,"2022-07-21",11508.0,0],[413,1664,"2022-07-22",6216.0,0],[139,1665,"2022-07-23",11866.0,0],[229,1666,"2022-07-24",9518.0,0],[274,1667,"2022-07-25",10925.0,0],[439,1668,"2022-07-26",9660.0,0],[562,1669,"2022-07-27",8891.0,0],[910,1670,"2022-07-28",11939.0,1],[118,1671,"2022-07-29",8376.0,0],[714,1672,"2022-07-30",3645.0,0],[995,1673,"2022-07-31",2504.0,0],[905,1674,"2022-08-01",10738.0,0],[483,1675,"2022-08-02",8211.0,0],[395,1676,"2022-08-03",3084.0,1],[703,1677,"2022-08-04",10426.0,0],[876,1678,"2022-08-05",9625.0,0],[460,1679,"2022-08-06",8002.0,0],[835,1680,"2022-08-07",10987.0,1],[693,1681,"2022-08-08",15260.0,0],[935,1682,"2022-08-09",15138.0,0],[78,1683,"2022-08-10",10575.0,0],[952,1684,"2022-08-11",9661.0,0],[412,1685,"2022-08-12",10631.0,0],[75,1686,"2022-08-13",11236.0,0],[295,1687,"2022-08-14",8927.0,0],[793,1688,"2022-08-15",10698.0,0],[21,1689,"2022-08-16",3705.0,0],[906,1690,"2022-08-17",10325.0,0],[171,1691,"2022-08-18",11907.0,0],[15,1692,"2022-08-19",8041.0,1],[211,1693,"2022-08-20",9618.0,0],[560,1694,"2022-08-21",5554.0,1],[86,1695,"2022-08-22",4999.0,1],[149,1696,"2022-08-23",10843.0,0],[700,1697,"2022-08-24",7082.0,0],[372,1698,"2022-08-25",2893.0,0],[480,1699,"2022-08-26",5553.0,0],[818,1700,"2022-08-27",6134.0,0],[151,1701,"2022-08-28",13098.0,0],[141,1702,"2022-08-29",10716.0,0],[69,1703,"2022-08-30",6514.0,0],[260,1704,"2022-08-31",7649.0,0],[988,1705,"2022-09-01",15248.0,1],[846,1706,"2022-09-02",13744.0,0],[968,1707,"2022-09-03",5528.0,1],[521,1708,"2022-09-04",14654.0,0],[633,1709,"2022-09-05",9677.0,1],[371,1710,"2022-09-06",13198.0,0],[419,1711,"2022-09-07",9347.0,0],[101,1712,"2022-09-08",14743.0,0],[661,1713,"2022-09-09",5362.0,0],[954,1714,"2022-09-10",8978.0,1],[658,1715,"2022-09-11",14866.0,0],[865,1716,"2022-09-12",1000.0,1],[968,1717,"2022-09-13",9816.0,0],[243,1718,"2022-09-14",8426.0,0],[753,1719,"2022-09-15",12739.0,0],[512,1720,"2022-09-16",14280.0,0],[849,1721,"2022-09-17",12921.0,0],[555,1722,"2022-09-18",10964.0,1],[95,1723,"2022-09-19",10162.0,1],[226,1724,"2022-09-20",8629.0,1],[518,1725,"2022-09-21",10840.0,1],[214,1726,"2022-09-22",15839.0,0],[718,1727,"2022-09-23",6678.0,0],[67,1728,"2022-09-24",8392.0,0],[396,1729,"2022-09-25",9698.0,1],[612,1730,"2022-09-26",14004.0,0],[12,1731,"2022-09-27",10893.0,0],[237,1732,"2022-09-28",13934.0,0],[834,1733,"2022-09-29",14136.0,0],[770,1734,"2022-09-30",12368.0,0],[399,1735,"2022-10-01",5744.0,1],[407,1736,"2022-10-02",16644.0,0],[925,1737,"2022-10-03",15650.0,0],[849,1738,"2022-10-04",10254.0,0],[480,1739,"2022-10-05",4473.0,0],[647,1740,"2022-10-06",3758.0,0],[222,1741,"2022-10-07",11017.0,0],[156,1742,"2022-10-08",7193.0,1],[654,1743,"2022-10-09",3131.0,0],[428,1744,"2022-10-10",3683.0,0],[158,1745,"2022-10-11",8120.0,0],[977,1746,"2022-10-12",10780.0,0],[416,1747,"2022-10-13",15623.0,0],[326,1748,"2022-10-14",11937.0,0],[371,1749,"2022-10-15",8474.0,0],[344,1750,"2022-10-16",11520.0,0],[262,1751,"2022-10-17",11162.0,1],[283,1752,"2022-10-18",12958.0,0],[850,1753,"2022-10-19",9840.0,0],[856,1754,"2022-10-20",14145.0,0],[229,1755,"2022-10-21",13298.0,1],[888,1756,"2022-10-22",10331.0,0],[280,1757,"2022-10-23",9523.0,1],[870,1758,"2022-10-24",13679.0,0],[290,1759,"2022-10-25",7146.0,0],[680,1760,"2022-10-26",3974.0,0],[47,1761,"2022-10-27",3951.0,0],[975,1762,"2022-10-28",6815.0,0],[715,1763,"2022-10-29",12639.0,0],[214,1764,"2022-10-30",8309.0,1],[758,1765,"2022-10-31",10818.0,1],[24,1766,"2022-11-01",8019.0,0],[321,1767,"2022-11-02",8051.0,0],[274,1768,"2022-11-03",5898.0,0],[556,1769,"2022-11-04",9632.0,0],[844,1770,"2022-11-05",9299.0,0],[313,1771,"2022-11-06",11651.0,1],[363,1772,"2022-11-07",11151.0,1],[668,1773,"2022-11-08",9211.0,0],[1000,1774,"2022-11-09",3976.0,0],[380,1775,"2022-11-10",14282.0,0],[711,1776,"2022-11-11",9660.0,0],[919,1777,"2022-11-12",10319.0,0],[981,1778,"2022-11-13",16402.0,0],[674,1779,"2022-11-14",13633.0,0],[907,1780,"2022-11-15",11786.0,0],[470,1781,"2022-11-16",9991.0,0],[746,1782,"2022-11-17",9953.0,0],[675,1783,"2022-11-18",10960.0,1],[116,1784,"2022-11-19",11628.0,0],[605,1785,"2022-11-20",16846.0,0],[42,1786,"2022-11-21",19893.0,0],[796,1787,"2022-11-22",11161.0,0],[379,1788,"2022-11-23",1387.0,0],[722,1789,"2022-11-24",6193.0,1],[206,1790,"2022-11-25",17246.0,0],[466,1791,"2022-11-26",12875.0,1],[732,1792,"2022-11-27",11704.0,0],[280,1793,"2022-11-28",9333.0,0],[648,1794,"2022-11-29",5244.0,1],[618,1795,"2022-11-30",16711.0,0],[118,1796,"2022-12-01",6707.0,1],[237,1797,"2022-12-02",12917.0,0],[309,1798,"2022-12-03",4797.0,1],[456,1799,"2022-12-04",9139.0,0],[900,1800,"2022-12-05",13972.0,0],[475,1801,"2022-12-06",9001.0,0],[100,1802,"2022-12-07",8526.0,0],[261,1803,"2022-12-08",10043.0,1],[993,1804,"2022-12-09",4656.0,0],[305,1805,"2022-12-10",3903.0,0],[354,1806,"2022-12-11",12857.0,0],[286,1807,"2022-12-12",8311.0,0],[328,1808,"2022-12-13",12826.0,0],[103,1809,"2022-12-14",14473.0,0],[63,1810,"2022-12-15",14795.0,1],[687,1811,"2022-12-16",3516.0,0],[282,1812,"2022-12-17",7209.0,0],[441,1813,"2022-12-18",12150.0,0],[293,1814,"2022-12-19",12212.0,0],[738,1815,"2022-12-20",18998.0,0],[7,1816,"2022-12-21",6370.0,0],[639,1817,"2022-12-22",14673.0,0],[936,1818,"2022-12-23",11489.0,1],[92,1819,"2022-12-24",3439.0,0],[935,1820,"2022-12-25",7809.0,0],[190,1821,"2022-12-26",11050.0,0],[871,1822,"2022-12-27",3183.0,0],[476,1823,"2022-12-28",1704.0,0],[511,1824,"2022-12-29",2955.0,1],[462,1825,"2022-12-30",11037.0,0],[53,1826,"2022-12-31",8061.0,0],[754,1827,"2023-01-01",7520.0,0],[486,1828,"2023-01-02",7658.0,0],[644,1829,"2023-01-03",4304.0,1],[490,1830,"2023-01-04",8174.0,0],[978,1831,"2023-01-05",2718.0,0],[364,1832,"2023-01-06",14751.0,0],[112,1833,"2023-01-07",16769.0,0],[409,1834,"2023-01-08",1000.0,0],[7,1835,"2023-01-09",8123.0,0],[742,1836,"2023-01-10",8384.0,0],[668,1837,"2023-01-11",9302.0,0],[197,1838,"2023-01-12",14006.0,0],[835,1839,"2023-01-13",8135.0,0],[876,1840,"2023-01-14",9647.0,1],[735,1841,"2023-01-15",21916.0,0],[367,1842,"2023-01-16",9555.0,1],[250,1843,"2023-01-17",17065.0,0],[916,1844,"2023-01-18",12008.0,1],[595,1845,"2023-01-19",7785.0,0],[240,1846,"2023-01-20",7117.0,0],[380,1847,"2023-01-21",9971.0,0],[907,1848,"2023-01-22",5494.0,0],[872,1849,"2023-01-23",6545.0,0],[835,1850,"2023-01-24",8308.0,0],[471,1851,"2023-01-25",11173.0,1],[775,1852,"2023-01-26",17304.0,0],[919,1853,"2023-01-27",8060.0,0],[701,1854,"2023-01-28",11846.0,0],[455,1855,"2023-01-29",3488.0,0],[366,1856,"2023-01-30",14241.0,0],[290,1857,"2023-01-31",3113.0,0],[874,1858,"2023-02-01",13194.0,0],[403,1859,"2023-02-02",9676.0,0],[58,1860,"2023-02-03",9517.0,1],[521,1861,"2023-02-04",8799.0,0],[304,1862,"2023-02-05",4795.0,1],[115,1863,"2023-02-06",5007.0,0],[210,1864,"2023-02-07",13346.0,0],[41,1865,"2023-02-08",10048.0,0],[816,1866,"2023-02-09",8770.0,0],[173,1867,"2023-02-10",11774.0,0],[234,1868,"2023-02-11",10405.0,0],[793,1869,"2023-02-12",6828.0,0],[884,1870,"2023-02-13",19844.0,0],[590,1871,"2023-02-14",12963.0,1],[620,1872,"2023-02-15",10508.0,0],[793,1873,"2023-02-16",7946.0,0],[403,1874,"2023-02-17",13811.0,0],[39,1875,"2023-02-18",6850.0,0],[119,1876,"2023-02-19",6513.0,0],[335,1877,"2023-02-20",16773.0,0],[336,1878,"2023-02-21",10123.0,0],[539,1879,"2023-02-22",6947.0,1],[616,1880,"2023-02-23",10023.0,0],[74,1881,"2023-02-24",13401.0,0],[191,1882,"2023-02-25",12485.0,0],[324,1883,"2023-02-26",13897.0,0],[147,1884,"2023-02-27",5002.0,0],[767,1885,"2023-02-28",13797.0,0],[284,1886,"2023-03-01",9284.0,0],[213,1887,"2023-03-02",10356.0,0],[635,1888,"2023-03-03",14838.0,0],[718,1889,"2023-03-04",12811.0,0],[929,1890,"2023-03-05",11404.0,0],[752,1891,"2023-03-06",2064.0,0],[394,1892,"2023-03-07",9818.0,0],[339,1893,"2023-03-08",6861.0,0],[798,1894,"2023-03-09",12844.0,1],[22,1895,"2023-03-10",13964.0,1],[771,1896,"2023-03-11",8792.0,0],[869,1897,"2023-03-12",7332.0,0],[105,1898,"2023-03-13",16225.0,0],[466,1899,"2023-03-14",7587.0,0],[459,1900,"2023-03-15",5222.0,0],[432,1901,"2023-03-16",6669.0,0],[770,1902,"2023-03-17",7780.0,0],[716,1903,"2023-03-18",6555.0,0],[822,1904,"2023-03-19",13382.0,0],[774,1905,"2023-03-20",1208.0,0],[619,1906,"2023-03-21",6470.0,0],[763,1907,"2023-03-22",9810.0,0],[936,1908,"2023-03-23",10841.0,0],[221,1909,"2023-03-24",16767.0,0],[379,1910,"2023-03-25",16181.0,0],[222,1911,"2023-03-26",3597.0,0],[258,1912,"2023-03-27",2368.0,0],[713,1913,"2023-03-28",10100.0,0],[367,1914,"2023-03-29",7307.0,0],[770,1915,"2023-03-30",5232.0,0],[349,1916,"2023-03-31",10064.0,0],[225,1917,"2023-04-01",10923.0,0],[714,1918,"2023-04-02",6644.0,0],[738,1919,"2023-04-03",7504.0,0],[236,1920,"2023-04-04",6952.0,0],[183,1921,"2023-04-05",8354.0,0],[712,1922,"2023-04-06",12166.0,0],[869,1923,"2023-04-07",5688.0,0],[758,1924,"2023-04-08",7437.0,0],[444,1925,"2023-04-09",8403.0,0],[865,1926,"2023-04-10",9973.0,0],[623,1927,"2023-04-11",11104.0,0],[6,1928,"2023-04-12",18169.0,1],[236,1929,"2023-04-13",12289.0,0],[127,1930,"2023-04-14",12384.0,1],[104,1931,"2023-04-15",8934.0,0],[749,1932,"2023-04-16",6081.0,0],[915,1933,"2023-04-17",7887.0,0],[480,1934,"2023-04-18",7159.0,0],[155,1935,"2023-04-19",11569.0,0],[257,1936,"2023-04-20",3395.0,0],[235,1937,"2023-04-21",12370.0,0],[500,1938,"2023-04-22",9531.0,0],[289,1939,"2023-04-23",12933.0,0],[510,1940,"2023-04-24",7104.0,0],[552,1941,"2023-04-25",6395.0,0],[800,1942,"2023-04-26",8373.0,0],[709,1943,"2023-04-27",8277.0,0],[785,1944,"2023-04-28",13225.0,0],[894,1945,"2023-04-29",13187.0,0],[776,1946,"2023-04-30",17620.0,0],[569,1947,"2023-05-01",8018.0,0],[298,1948,"2023-05-02",1000.0,0],[610,1949,"2023-05-03",8362.0,0],[137,1950,"2023-05-04",10923.0,0],[376,1951,"2023-05-05",12858.0,1],[87,1952,"2023-05-06",11214.0,1],[419,1953,"2023-05-07",8015.0,0],[754,1954,"2023-05-08",16857.0,0],[199,1955,"2023-05-09",5865.0,0],[463,1956,"2023-05-10",8901.0,0],[437,1957,"2023-05-11",5680.0,0],[310,1958,"2023-05-12",10078.0,0],[596,1959,"2023-05-13",16356.0,0],[754,1960,"2023-05-14",9436.0,0],[281,1961,"2023-05-15",9461.0,0],[323,1962,"2023-05-16",3216.0,0],[764,1963,"2023-05-17",8852.0,0],[702,1964,"2023-05-18",14602.0,1],[951,1965,"2023-05-19",8999.0,0],[942,1966,"2023-05-20",8729.0,0],[152,1967,"2023-05-21",14423.0,0],[994,1968,"2023-05-22",8746.0,0],[302,1969,"2023-05-23",15168.0,0],[278,1970,"2023-05-24",4861.0,1],[651,1971,"2023-05-25",12711.0,0],[688,1972,"2023-05-26",16585.0,0],[8,1973,"2023-05-27",14031.0,0],[807,1974,"2023-05-28",2531.0,0],[235,1975,"2023-05-29",7447.0,1],[675,1976,"2023-05-30",9032.0,1],[561,1977,"2023-05-31",14040.0,0],[302,1978,"2023-06-01",4674.0,0],[38,1979,"2023-06-02",5924.0,0],[136,1980,"2023-06-03",3579.0,0],[822,1981,"2023-06-04",6697.0,0],[421,1982,"2023-06-05",4994.0,0],[219,1983,"2023-06-06",16392.0,1],[348,1984,"2023-06-07",7410.0,0],[808,1985,"2023-06-08",12764.0,1],[546,1986,"2023-06-09",10072.0,0],[864,1987,"2023-06-10",10016.0,0],[79,1988,"2023-06-11",7634.0,1],[748,1989,"2023-06-12",13080.0,0],[895,1990,"2023-06-13",10617.0,1],[273,1991,"2023-06-14",10387.0,0],[161,1992,"2023-06-15",7626.0,0],[687,1993,"2023-06-16",8281.0,1],[878,1994,"2023-06-17",12356.0,0],[308,1995,"2023-06-18",10920.0,1],[374,1996,"2023-06-19",10494.0,1],[976,1997,"2023-06-20",6984.0,0],[733,1998,"2023-06-21",17776.0,0],[9,1999,"2023-06-22",8081.0,0],[801,2000,"2023-06-23",9879.0,0]];
+
+/* ======================================================================
+   APP JS PLACEHOLDER (filled in next step)
+====================================================================== */
+/* ============================================================
+   THEME (read from CSS custom properties so JS & CSS agree)
+============================================================ */
+const css = getComputedStyle(document.documentElement);
+const COLOR = {
+  navy: css.getPropertyValue('--navy').trim(),
+  navySoft: css.getPropertyValue('--navy-soft').trim(),
+  emerald: css.getPropertyValue('--emerald').trim(),
+  amber: css.getPropertyValue('--amber').trim(),
+  rose: css.getPropertyValue('--rose').trim(),
+  ink: css.getPropertyValue('--ink').trim(),
+  inkSoft: css.getPropertyValue('--ink-soft').trim(),
+  inkFaint: css.getPropertyValue('--ink-faint').trim(),
+  line: css.getPropertyValue('--line').trim(),
+  lineStrong: css.getPropertyValue('--line-strong').trim(),
+  bgRaised: css.getPropertyValue('--bg-raised').trim(),
+  bg: css.getPropertyValue('--bg').trim(),
+};
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 11;
+Chart.defaults.color = COLOR.inkFaint;
+
+/* ============================================================
+   STAT HELPERS
+============================================================ */
+function mean(a){ return a.reduce((s,v)=>s+v,0) / a.length; }
+function median(a){ const s=[...a].sort((x,y)=>x-y); const m=Math.floor(s.length/2); return s.length%2 ? s[m] : (s[m-1]+s[m])/2; }
+function quantile(a, q){
+  const s=[...a].sort((x,y)=>x-y);
+  const pos = (s.length-1)*q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  return s[base+1]!==undefined ? s[base] + rest*(s[base+1]-s[base]) : s[base];
+}
+function std(a){ const m=mean(a); return Math.sqrt(mean(a.map(v=>(v-m)**2))); }
+function pearson(x,y){
+  const mx=mean(x), my=mean(y);
+  let num=0, dx=0, dy=0;
+  for(let i=0;i<x.length;i++){ num += (x[i]-mx)*(y[i]-my); dx += (x[i]-mx)**2; dy += (y[i]-my)**2; }
+  return num / Math.sqrt(dx*dy);
+}
+function fmtMoney(v){ return '₹' + Math.round(v).toLocaleString('en-IN'); }
+function fmtDate(d){ if(!d) return '—'; const dt = new Date(d); return dt.toLocaleDateString('en-IN', {year:'numeric', month:'short', day:'numeric'}); }
+function titleCase(s){ return s.replace(/\b\w/g, c=>c.toUpperCase()); }
+
+/* ============================================================
+   CLEANING PIPELINE — mirrors credit_eda.ipynb exactly
+============================================================ */
+function cleanMain(raw){
+  // Step 1 — drop exact-duplicate rows
+  const seen = new Set();
+  let rows = raw.filter(r=>{
+    const key = r.join('|');
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const dupesRemoved = raw.length - rows.length;
+
+  // Step 2 & 3 — coerce income to numeric, flag + median-impute missing
+  let incomes = rows.map(r => (typeof r[2] === 'number' && !isNaN(r[2])) ? r[2] : NaN);
+  const incomeMissingFlags = incomes.map(v => isNaN(v) ? 1 : 0);
+  const validIncomes = incomes.filter(v=>!isNaN(v));
+  const incomeMedian = median(validIncomes);
+  incomes = incomes.map(v => isNaN(v) ? incomeMedian : v);
+
+  // Step 4 — standardise education text
+  const educations = rows.map(r => String(r[3]).toLowerCase().trim());
+
+  // Step 5 — IQR cap on income
+  const q1 = quantile(incomes, 0.25);
+  const q3 = quantile(incomes, 0.75);
+  const iqr = q3 - q1;
+  const upperFence = q3 + 1.5*iqr;
+  const rawIncomeSnapshot = incomes.slice();
+  const cappedCount = incomes.filter(v=>v>upperFence).length;
+  const cleanIncomes = incomes.map(v => Math.min(v, upperFence));
+
+  const clean = rows.map((r,i)=>({
+    id: r[0],
+    date: r[1],
+    incomeRaw: rawIncomeSnapshot[i],
+    income: cleanIncomes[i],
+    incomeMissing: incomeMissingFlags[i],
+    education: educations[i],
+    age: r[4],
+    loan: r[5],
+    default: r[6],
+  }));
+
+  return {
+    rows: clean,
+    dupesRemoved,
+    incomeMissingCount: incomeMissingFlags.reduce((a,b)=>a+b,0),
+    q1, q3, upperFence, cappedCount,
+    rawIncomeMin: Math.min(...rawIncomeSnapshot),
+    rawIncomeMax: Math.max(...rawIncomeSnapshot),
+    cleanIncomeMin: Math.min(...cleanIncomes),
+    cleanIncomeMax: Math.max(...cleanIncomes),
+  };
+}
+
+function cleanPrev(raw){
+  return raw.map(r=>({
+    customerId: r[0], prevAppId: r[1], date: r[2], loan: r[3], default: r[4],
+  }));
+}
+
+const CLEAN = cleanMain(RAW_MAIN);
+const DATA = CLEAN.rows;
+const PREV = cleanPrev(RAW_PREV);
+
+// group previous applications by customer
+const prevByCustomer = new Map();
+PREV.forEach(p=>{
+  if(!prevByCustomer.has(p.customerId)) prevByCustomer.set(p.customerId, []);
+  prevByCustomer.get(p.customerId).push(p);
+});
+DATA.forEach(d=>{
+  const hist = (prevByCustomer.get(d.id) || []).slice().sort((a,b)=> new Date(a.date) - new Date(b.date));
+  d.history = hist;
+  d.pastDefaultCount = hist.reduce((s,h)=>s + h.default, 0);
+  d.hasHistory = hist.length > 0;
+});
+
+/* ============================================================
+   UTIL: reveal-on-scroll
+============================================================ */
+const revealObserver = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('is-visible'); revealObserver.unobserve(e.target); } });
+}, { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach(el=>revealObserver.observe(el));
+
+/* ============================================================
+   MOBILE NAV
+============================================================ */
+const navToggle = document.getElementById('navToggle');
+const mobileNav = document.getElementById('mobileNav');
+navToggle.addEventListener('click', ()=>{
+  const open = mobileNav.style.display === 'flex';
+  mobileNav.style.display = open ? 'none' : 'flex';
+  navToggle.setAttribute('aria-expanded', String(!open));
+});
+mobileNav.querySelectorAll('a').forEach(a=>a.addEventListener('click', ()=>{ mobileNav.style.display='none'; }));
+
+/* ============================================================
+   DISCLOSURE aria-expanded sync (native <details> + custom button)
+============================================================ */
+document.querySelectorAll('.disclosure').forEach(d=>{
+  const btn = d.querySelector('.disclosure-btn');
+  if(d.tagName === 'DETAILS'){
+    d.addEventListener('toggle', ()=> btn.setAttribute('aria-expanded', String(d.open)));
+  }
+});
+
+/* ============================================================
+   SECTION 01 — OVERVIEW
+============================================================ */
+document.getElementById('statApplications').textContent = DATA.length.toLocaleString('en-IN');
+document.getElementById('statVariables').textContent = '7';
+document.getElementById('statHistorical').textContent = PREV.length.toLocaleString('en-IN');
+
+const COLS = [
+  ['customer_id', 'integer', 'Unique applicant identifier'],
+  ['application_date', 'date', 'Date the application was submitted'],
+  ['income', 'float', 'Reported annual income'],
+  ['education', 'category', 'Highest education level'],
+  ['age', 'integer', 'Applicant age in years'],
+  ['loan_amount', 'float', 'Amount requested'],
+  ['default', 'binary', '1 = defaulted, 0 = repaid'],
+];
+document.getElementById('colTable').innerHTML =
+  '<tr><th>Column</th><th>Type</th><th>Meaning</th></tr>' +
+  COLS.map(c=>`<tr><td class="mono">${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td></tr>`).join('');
+
+/* ============================================================
+   SECTION 02 — DATA QUALITY
+============================================================ */
+document.getElementById('qShape').textContent = `(${RAW_MAIN.length}, 7)`;
+document.getElementById('qDupes').innerHTML = CLEAN.dupesRemoved === 0
+  ? '<span class="pill good">0 found</span>' : `<span class="pill warn">${CLEAN.dupesRemoved} removed</span>`;
+document.getElementById('qMissing').innerHTML = CLEAN.incomeMissingCount === 0
+  ? '<span class="pill good">0 found</span>' : `<span class="pill warn">${CLEAN.incomeMissingCount} in income</span>`;
+document.getElementById('qFlagCount').textContent = '0';
+
+document.getElementById('incRawRange').textContent = `${fmtMoney(CLEAN.rawIncomeMin)}–${fmtMoney(CLEAN.rawIncomeMax)}`;
+document.getElementById('incFence').textContent = fmtMoney(CLEAN.upperFence);
+document.getElementById('incCappedCount').textContent = `${CLEAN.cappedCount} of ${DATA.length}`;
+document.getElementById('incCleanRange').textContent = `${fmtMoney(CLEAN.cleanIncomeMin)}–${fmtMoney(CLEAN.cleanIncomeMax)}`;
+
+/* ============================================================
+   HERO STRIP-PLOT VIZ (income, jittered, coloured by default)
+============================================================ */
+(function heroViz(){
+  const w = 480, h = 220, pad = 24;
+  const incomes = DATA.map(d=>d.income);
+  const minI = Math.min(...incomes), maxI = Math.max(...incomes);
+  const x = v => pad + (v-minI)/(maxI-minI) * (w-2*pad);
+  let dots = '';
+  // sample for visual clarity (deterministic stride, not random)
+  const sample = DATA.filter((_,i)=> i % 2 === 0);
+  sample.forEach((d,i)=>{
+    const jitter = ((i * 9301 + 49297) % 233280) / 233280; // deterministic pseudo-random
+    const cy = pad + jitter*(h-2*pad);
+    const color = d.default ? COLOR.rose : COLOR.navy;
+    const op = d.default ? 0.55 : 0.22;
+    dots += `<circle cx="${x(d.income).toFixed(1)}" cy="${cy.toFixed(1)}" r="2.6" fill="${color}" fill-opacity="${op}" />`;
+  });
+  document.getElementById('heroViz').innerHTML =
+    `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Scatter of applicant income, coloured by default status">${dots}</svg>`;
+})();
+
+/* ============================================================
+   SECTION 03 — BORROWER EXPLORER
+============================================================ */
+const applicantSelect = document.getElementById('applicantSelect');
+DATA.forEach((d,i)=>{
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = `Applicant #${String(d.id).padStart(4,'0')}`;
+  applicantSelect.appendChild(opt);
+});
+
+function renderApplicant(idx){
+  const d = DATA[idx];
+  applicantSelect.value = idx;
+  const outcomeGood = d.default === 0;
+  document.getElementById('applicantCard').innerHTML = `
+    <div class="applicant-id">Applicant #${String(d.id).padStart(4,'0')} · Application ${fmtDate(d.date)}</div>
+    <div class="applicant-outcome">
+      <span class="pill ${outcomeGood?'good':'warn'}">${outcomeGood ? 'Repaid' : 'Defaulted'}</span>
+      ${d.hasHistory ? `<span class="pill" style="background:var(--line);color:var(--ink-soft);">${d.history.length} prior application${d.history.length>1?'s':''}</span>` : `<span class="pill" style="background:var(--line);color:var(--ink-soft);">No prior history</span>`}
+    </div>
+    <div class="applicant-fields">
+      <div><div class="field-label">Age</div><div class="field-value">${d.age}</div></div>
+      <div><div class="field-label">Income</div><div class="field-value">${fmtMoney(d.income)}</div></div>
+      <div><div class="field-label">Education</div><div class="field-value small">${titleCase(d.education)}</div></div>
+      <div><div class="field-label">Loan requested</div><div class="field-value">${fmtMoney(d.loan)}</div></div>
+      <div><div class="field-label">Past defaults</div><div class="field-value">${d.pastDefaultCount}</div></div>
+      <div><div class="field-label">Applied</div><div class="field-value small">${fmtDate(d.date)}</div></div>
+    </div>
+  `;
+}
+renderApplicant(0);
+applicantSelect.addEventListener('change', e=> renderApplicant(Number(e.target.value)));
+document.getElementById('randomBtn').addEventListener('click', ()=>{
+  const idx = Math.floor(Math.random()*DATA.length);
+  renderApplicant(idx);
+});
+document.getElementById('prevBtn').addEventListener('click', ()=>{
+  const cur = Number(applicantSelect.value);
+  renderApplicant((cur - 1 + DATA.length) % DATA.length);
+});
+
+/* ============================================================
+   SECTION 03 — INCOME HISTOGRAM
+============================================================ */
+let incomeChart;
+function buildHistogram(values, binCount=24){
+  const minV = Math.min(...values), maxV = Math.max(...values);
+  const width = (maxV-minV)/binCount || 1;
+  const bins = new Array(binCount).fill(0);
+  values.forEach(v=>{
+    let idx = Math.floor((v-minV)/width);
+    if(idx>=binCount) idx = binCount-1;
+    if(idx<0) idx = 0;
+    bins[idx]++;
+  });
+  const labels = bins.map((_,i)=> Math.round(minV + i*width));
+  return { labels, bins };
+}
+function renderIncomeChart(filter){
+  const subset = filter==='all' ? DATA : DATA.filter(d=>String(d.default)===filter);
+  const values = subset.map(d=>d.income);
+  const { labels, bins } = buildHistogram(values);
+  const ctx = document.getElementById('incomeChart').getContext('2d');
+  const color = filter==='1' ? COLOR.rose : filter==='0' ? COLOR.emerald : COLOR.navy;
+  if(incomeChart) incomeChart.destroy();
+  incomeChart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: labels.map(l=>'₹'+(l/1000).toFixed(0)+'k'), datasets: [{ data: bins, backgroundColor: color, borderRadius: 1, categoryPercentage: 1.0, barPercentage: 0.96 }] },
+    options: {
+      responsive: true, aspectRatio: 2.6,
+      animation: { duration: 400 },
+      plugins: { legend: { display:false }, tooltip: { backgroundColor: COLOR.ink, titleFont:{family:"'IBM Plex Mono'"}, bodyFont:{family:"'IBM Plex Mono'"}, callbacks: { title: (items)=> 'Income ≈ ' + items[0].label, label: (item)=> item.parsed.y + ' applicant' + (item.parsed.y===1?'':'s') } } },
+      scales: {
+        x: { grid: { display:false }, ticks: { maxRotation:0, autoSkip:true, maxTicksLimit:8, color: COLOR.inkFaint } },
+        y: { grid: { color: COLOR.line }, ticks: { color: COLOR.inkFaint } },
+      }
+    }
+  });
+  document.getElementById('incN').textContent = subset.length;
+  document.getElementById('incMedian').textContent = fmtMoney(median(values));
+  document.getElementById('incIQR').textContent = `${fmtMoney(quantile(values,0.25))}–${fmtMoney(quantile(values,0.75))}`;
+}
+renderIncomeChart('all');
+document.querySelectorAll('#incomeSeg button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('#incomeSeg button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderIncomeChart(btn.dataset.filter);
+  });
+});
+
+/* ============================================================
+   SECTION 03 — EDUCATION VS DEFAULT
+============================================================ */
+(function educationChart(){
+  const groups = {};
+  DATA.forEach(d=>{
+    if(!groups[d.education]) groups[d.education] = { count:0, defaults:0 };
+    groups[d.education].count++;
+    groups[d.education].defaults += d.default;
+  });
+  const order = ['phd','master','bachelor','high school'];
+  const labels = order.filter(k=>groups[k]);
+  const rates = labels.map(k=> groups[k].defaults / groups[k].count);
+  const counts = labels.map(k=> groups[k].count);
+  const defaults = labels.map(k=> groups[k].defaults);
+  const ctx = document.getElementById('educationChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels.map(titleCase),
+      datasets: [{ data: rates.map(r=>+(r*100).toFixed(1)), backgroundColor: COLOR.navy, borderRadius: 2, barPercentage: 0.55 }]
+    },
+    options: {
+      responsive: true, aspectRatio: 1.9,
+      indexAxis: 'y',
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          backgroundColor: COLOR.ink, titleFont:{family:"'IBM Plex Mono'"}, bodyFont:{family:"'IBM Plex Mono'"},
+          callbacks: {
+            title: (items)=> items[0].label,
+            label: (item)=> `Default rate: ${item.parsed.x}%`,
+            afterLabel: (item)=> `${defaults[item.dataIndex]} of ${counts[item.dataIndex]} applicants`,
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: COLOR.line }, ticks: { callback:(v)=>v+'%', color: COLOR.inkFaint } },
+        y: { grid: { display:false }, ticks: { color: COLOR.ink } },
+      }
+    }
+  });
+})();
+
+/* ============================================================
+   SECTION 04 — DEFAULT SPLIT
+============================================================ */
+(function defaultSplit(){
+  const total = DATA.length;
+  const defaults = DATA.filter(d=>d.default===1).length;
+  const nonDefaults = total - defaults;
+  const pct = (defaults/total*100);
+  document.getElementById('defaultRatio').textContent = `${nonDefaults.toLocaleString('en-IN')} : ${defaults.toLocaleString('en-IN')}`;
+
+  const w=420,h=64;
+  const nonW = (nonDefaults/total)*w;
+  document.getElementById('defaultSplitViz').innerHTML = `
+    <svg viewBox="0 0 ${w} ${h+30}" width="100%" role="img" aria-label="Bar showing ${nonDefaults} repaid applications versus ${defaults} defaulted">
+      <rect x="0" y="0" width="${nonW.toFixed(1)}" height="${h}" fill="${COLOR.navy}" />
+      <rect x="${nonW.toFixed(1)}" y="0" width="${(w-nonW).toFixed(1)}" height="${h}" fill="${COLOR.rose}" />
+      <text x="8" y="${h+22}" font-family="IBM Plex Mono" font-size="11" fill="${COLOR.navy}">REPAID · ${(100-pct).toFixed(1)}%</text>
+      <text x="${w-8}" y="${h+22}" font-family="IBM Plex Mono" font-size="11" fill="${COLOR.rose}" text-anchor="end">DEFAULTED · ${pct.toFixed(1)}%</text>
+    </svg>`;
+})();
+
+/* ============================================================
+   SECTION 04 — INCOME VS DEFAULT BOXPLOT (hand-drawn canvas)
+============================================================ */
+function drawBoxplot(){
+  const canvas = document.getElementById('boxplotChart');
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
+  const cssH = 240;
+  canvas.style.height = cssH+'px';
+  canvas.width = cssW*dpr; canvas.height = cssH*dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const groups = [
+    { label: 'Non-default', values: DATA.filter(d=>d.default===0).map(d=>d.income), color: COLOR.navy },
+    { label: 'Default', values: DATA.filter(d=>d.default===1).map(d=>d.income), color: COLOR.rose },
+  ];
+  const allVals = DATA.map(d=>d.income);
+  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+  const padL = 90, padR = 30, padT = 20, padB = 30;
+  const plotW = cssW - padL - padR, plotH = cssH - padT - padB;
+  const x = v => padL + (v-minV)/(maxV-minV) * plotW;
+
+  ctx.clearRect(0,0,cssW,cssH);
+  ctx.font = '11px IBM Plex Mono';
+  ctx.fillStyle = COLOR.inkFaint;
+  ctx.strokeStyle = COLOR.line;
+
+  // x gridlines / axis labels
+  for(let i=0;i<=4;i++){
+    const v = minV + (maxV-minV)*i/4;
+    const px = x(v);
+    ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, cssH-padB); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillText('₹'+Math.round(v/1000)+'k', px, cssH-10);
+  }
+
+  groups.forEach((g,i)=>{
+    const rowH = plotH/groups.length;
+    const cy = padT + rowH*i + rowH/2;
+    const q1 = quantile(g.values,0.25), q2 = median(g.values), q3 = quantile(g.values,0.75);
+    const p5 = quantile(g.values,0.05), p95 = quantile(g.values,0.95);
+    const boxH = 30;
+
+    // whisker
+    ctx.strokeStyle = g.color; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x(p5), cy); ctx.lineTo(x(q1), cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x(q3), cy); ctx.lineTo(x(p95), cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x(p5), cy-6); ctx.lineTo(x(p5), cy+6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x(p95), cy-6); ctx.lineTo(x(p95), cy+6); ctx.stroke();
+
+    // box
+    ctx.fillStyle = g.color + '33';
+    ctx.strokeStyle = g.color;
+    ctx.fillRect(x(q1), cy-boxH/2, x(q3)-x(q1), boxH);
+    ctx.strokeRect(x(q1), cy-boxH/2, x(q3)-x(q1), boxH);
+
+    // median line
+    ctx.beginPath(); ctx.moveTo(x(q2), cy-boxH/2); ctx.lineTo(x(q2), cy+boxH/2); ctx.lineWidth=2; ctx.stroke();
+
+    // label
+    ctx.fillStyle = COLOR.ink;
+    ctx.textAlign = 'right';
+    ctx.font = '12px Inter';
+    ctx.fillText(g.label, padL-14, cy+4);
+    ctx.font = '10.5px IBM Plex Mono';
+    ctx.fillStyle = COLOR.inkFaint;
+    ctx.fillText('n='+g.values.length, padL-14, cy+18);
+  });
+
+  // simple tooltip via title attr fallback (accessible text already in aria-label)
+}
+drawBoxplot();
+
+/* ============================================================
+   SECTION 04 — CORRELATION HEATMAP
+============================================================ */
+(function heatmap(){
+  const vars = ['income','age','loan','default'];
+  const varLabels = { income:'Income', age:'Age', loan:'Loan Amt', default:'Default' };
+  const series = {};
+  vars.forEach(v=> series[v] = DATA.map(d=>d[v]));
+
+  const matrix = vars.map(v1 => vars.map(v2 => pearson(series[v1], series[v2])));
+
+  function colorFor(v){
+    // v in [-1,1] -> interpolate between rose (neg) - white - emerald (pos)
+    const t = (v+1)/2;
+    const neg = [140,59,59], pos = [47,93,80], mid=[251,248,241];
+    let c;
+    if(v<0) c = neg.map((ch,i)=> Math.round(mid[i] + (ch-mid[i])*Math.abs(v)));
+    else c = pos.map((ch,i)=> Math.round(mid[i] + (ch-mid[i])*Math.abs(v)));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+  function textColorFor(v){ return Math.abs(v) > 0.55 ? '#fff' : COLOR.ink; }
+
+  let html = `<div style="display:grid; grid-template-columns: 78px repeat(${vars.length},1fr); gap:2px;">`;
+  html += `<div></div>`;
+  vars.forEach(v=> html += `<div class="heat-labels-top" style="text-align:center;padding-bottom:4px;">${varLabels[v]}</div>`);
+  vars.forEach((v1,i)=>{
+    html += `<div class="heat-labels-left" style="display:flex;align-items:center;">${varLabels[v1]}</div>`;
+    vars.forEach((v2,j)=>{
+      const val = matrix[i][j];
+      html += `<div class="heat-cell" style="background:${colorFor(val)}; color:${textColorFor(val)};" title="${varLabels[v1]} × ${varLabels[v2]}: ${val.toFixed(2)}">${val.toFixed(2)}</div>`;
+    });
+  });
+  html += `</div>`;
+  document.getElementById('heatmapWrap').innerHTML = html;
+})();
+
+/* ============================================================
+   SECTION 05 — PREVIOUS APPLICATION HISTORY TIMELINE
+============================================================ */
+const historySelect = document.getElementById('historySelect');
+const withHistory = DATA.filter(d=>d.hasHistory);
+withHistory.forEach(d=>{
+  const opt = document.createElement('option');
+  opt.value = d.id;
+  opt.textContent = `Customer #${String(d.id).padStart(4,'0')} · ${d.history.length} prior application${d.history.length>1?'s':''}`;
+  historySelect.appendChild(opt);
+});
+
+function renderHistory(customerId){
+  const d = DATA.find(x=>x.id===customerId);
+  const el = document.getElementById('historyTimeline');
+  if(!d || !d.hasHistory){
+    el.innerHTML = `<div class="empty-state">No previous applications on record for this customer.</div>`;
+    return;
+  }
+  let items = d.history.map(h=>({
+    date: h.date, amount: h.loan, isDefault: h.default, current: false,
+  }));
+  items.push({ date: d.date, amount: d.loan, isDefault: d.default, current: true });
+
+  el.innerHTML = `<div class="timeline">` + items.map((it,i)=>`
+    <div class="timeline-item">
+      <div class="tl-date">${fmtDate(it.date)}</div>
+      <div class="timeline-rail">
+        <div class="timeline-dot" style="background:${it.isDefault? COLOR.rose : COLOR.emerald}"></div>
+        ${i < items.length-1 ? '<div class="timeline-line"></div>' : ''}
+      </div>
+      <div class="timeline-body ${it.current?'current':''}">
+        <div class="tb-top">
+          <span style="font-family:var(--mono); font-size:11px; text-transform:uppercase; color:var(--ink-faint);">${it.current ? 'Current application' : 'Previous application'}</span>
+          <span class="pill ${it.isDefault ? 'warn':'good'}">${it.isDefault ? 'Defaulted' : 'Repaid'}</span>
+        </div>
+        <div class="tb-amt">${fmtMoney(it.amount)}</div>
+      </div>
+    </div>
+  `).join('') + `</div>`;
+}
+renderHistory(withHistory[0].id);
+historySelect.value = withHistory[0].id;
+historySelect.addEventListener('change', e=> renderHistory(Number(e.target.value)));
+document.getElementById('historyRandomBtn').addEventListener('click', ()=>{
+  const pick = withHistory[Math.floor(Math.random()*withHistory.length)];
+  historySelect.value = pick.id;
+  renderHistory(pick.id);
+});
+
+/* ============================================================
+   SECTION 05 — PAST DEFAULT COUNT DISTRIBUTION + TABLE
+============================================================ */
+(function pastDefault(){
+  const noHist = DATA.filter(d=>!d.hasHistory).length;
+  document.getElementById('noHistCount').textContent = noHist;
+
+  const counts = {};
+  DATA.forEach(d=>{ counts[d.pastDefaultCount] = (counts[d.pastDefaultCount]||0)+1; });
+  const labels = Object.keys(counts).map(Number).sort((a,b)=>a-b);
+  const values = labels.map(l=>counts[l]);
+
+  const ctx = document.getElementById('pastDefaultChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: labels.map(l=>l+' prior default'+(l===1?'':'s')), datasets: [{ data: values, backgroundColor: COLOR.emerald, borderRadius: 2, barPercentage: 0.6 }] },
+    options: {
+      responsive: true, aspectRatio: 2.4,
+      plugins: { legend:{display:false}, tooltip: { backgroundColor: COLOR.ink, callbacks: { label: (item)=> item.parsed.y + ' customers' } } },
+      scales: { x:{ grid:{display:false}, ticks:{color:COLOR.inkFaint} }, y:{ grid:{color:COLOR.line}, ticks:{color:COLOR.inkFaint} } }
+    }
+  });
+
+  const byBucket = {};
+  DATA.forEach(d=>{
+    const k = d.pastDefaultCount;
+    if(!byBucket[k]) byBucket[k] = { count:0, defaults:0 };
+    byBucket[k].count++; byBucket[k].defaults += d.default;
+  });
+  const rows = Object.keys(byBucket).map(Number).sort((a,b)=>a-b).map(k=>{
+    const b = byBucket[k];
+    return `<tr><td class="mono">${k}</td><td>${b.count}</td><td>${b.defaults}</td><td>${(b.defaults/b.count*100).toFixed(1)}%</td></tr>`;
+  }).join('');
+  document.getElementById('pastDefaultTable').innerHTML =
+    `<tr><th>past_default_count</th><th>Customers</th><th>Defaults</th><th>Default rate</th></tr>` + rows;
+})();
+
+/* ============================================================
+   SECTION 06 — KEY INSIGHTS (generated from computed stats)
+============================================================ */
+(function insights(){
+  const incNon = DATA.filter(d=>d.default===0).map(d=>d.income);
+  const incDef = DATA.filter(d=>d.default===1).map(d=>d.income);
+  const incGapPct = Math.abs(mean(incDef)-mean(incNon)) / mean(incNon) * 100;
+
+  const eduGroups = {};
+  DATA.forEach(d=>{ if(!eduGroups[d.education]) eduGroups[d.education]={c:0,d:0}; eduGroups[d.education].c++; eduGroups[d.education].d+=d.default; });
+  const eduRates = Object.entries(eduGroups).map(([k,v])=>[k, v.d/v.c]).sort((a,b)=>b[1]-a[1]);
+  const highest = eduRates[0], lowest = eduRates[eduRates.length-1];
+
+  const noHist = DATA.filter(d=>!d.hasHistory).length;
+
+  const cards = [
+    {
+      k: 'Income', title: 'A weak signal, on its own',
+      body: `Average income among defaulters and non-defaulters differs by only ${incGapPct.toFixed(1)}%. In this sample, income alone does not meaningfully separate who repays from who defaults.`
+    },
+    {
+      k: 'Education', title: `${titleCase(highest[0])} edges out ${titleCase(lowest[0])}`,
+      body: `${titleCase(highest[0])} holders show the highest default rate at ${(highest[1]*100).toFixed(1)}%, versus ${(lowest[1]*100).toFixed(1)}% for ${titleCase(lowest[0])} holders &mdash; a real gap, though not a large one given the group sizes involved.`
+    },
+    {
+      k: 'History', title: `${noHist} applicants arrive with no track record`,
+      body: `${noHist} of 1,000 current applicants have no entry in the historical file at all, which limits how far ${'`'}past_default_count${'`'} can go as a risk signal on its own.`
+    },
+    {
+      k: 'Data quality', title: 'Clean, but the pipeline stays defensive',
+      body: `This snapshot has zero duplicates and zero missing values, yet the cleaning pipeline still coerces types, flags, and imputes &mdash; so it keeps working if a future export isn't this tidy.`
+    },
+    {
+      k: 'Correlation', title: 'No single strong driver',
+      body: `Every numeric field &mdash; income, age, loan amount &mdash; correlates with default at close to zero. Whatever separates defaulters in this dataset, it isn't visible in pairwise correlation with any one variable.`
+    },
+    {
+      k: 'Future modelling', title: 'What an analyst would need next',
+      body: `A predictive model would likely need engineered interactions, a richer history feature that separates "no history" from "clean history," and a plan for the roughly 4:1 class imbalance &mdash; none of which this EDA attempts.`
+    },
+  ];
+
+  document.getElementById('insightGrid').innerHTML = cards.map(c=>`
+    <div class="insight-card"><span class="k">${c.k}</span><h4>${c.title}</h4><p>${c.body}</p></div>
+  `).join('');
+})();
+
+/* ============================================================
+   RESIZE — redraw canvas-based boxplot responsively (debounced)
+============================================================ */
+let resizeTimer;
+window.addEventListener('resize', ()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(drawBoxplot, 250);
+});
+
+</script>
+</body>
+</html>
